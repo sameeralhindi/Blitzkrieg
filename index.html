@@ -1,0 +1,426 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Blitzkrieg</title>
+<link rel="icon" href="/favicon.ico?v=2">
+<style>
+:root{--bg:#f4f6f9;--pane:#fff;--line:#d6dce5;--line2:#e9edf2;--fg:#17202b;--mute:#6b7786;--sel:#dcebfb;--selb:#1a8cff;--acc:#1a8cff;--acc2:#19c3e6;--up:#15a34a;--down:#dc2f2f;--warn:#c47a00;--off:#9aa4b1;
+ --hover:#f1f6fc;--head:#f8fafc;--ghead:#eef2f7;--tbh:#e6edf6;--tbb:#c9d7e8;--tog:#e3eefb;--togb:#b7d0ea;--inb:#b9c3d0;--btn:#fff;--btnh:#eaf3ff;--dlgb:#9aa7b8;--scrim:#0f172a55;--downrow:#fff2f2;--downrowsel:#f8dcdc;
+ --bar:#fff;--barb:#c4ccd6;--barok:linear-gradient(90deg,#19c3e6,#22c55e);--barko:#dc2f2f;--baroff:#eef0f3;--chartgrid:#e6ebf1;--chartline:#1a8cff;--chartfill:#1a8cff22;--chartaxis:#7b8794;
+ --mono:Consolas,"Cascadia Mono","JetBrains Mono",ui-monospace,monospace}
+:root[data-theme=dark]{--bg:#0e1420;--pane:#121a27;--line:#243247;--line2:#1b2637;--fg:#dde5f0;--mute:#8595aa;--sel:#1b3558;--selb:#36a3ff;--acc:#36a3ff;--acc2:#2fd3f0;--up:#2ee38a;--down:#ff5c5c;--warn:#ffb020;--off:#5c6b80;
+ --hover:#172235;--head:#141d2b;--ghead:#101826;--tbh:#1c2a3f;--tbb:#2b3d58;--tog:#1b3558;--togb:#2d5a8e;--inb:#2d3b52;--btn:#172235;--btnh:#1f3050;--dlgb:#2d3b52;--scrim:#00000088;--downrow:#2a1518;--downrowsel:#3a1a1e;
+ --bar:#0b111b;--barb:#2b3a50;--barok:linear-gradient(90deg,#2fd3f0,#2ee38a);--barko:#ff5c5c;--baroff:#172235;--chartgrid:#1c2a40;--chartline:#36a3ff;--chartfill:#36a3ff2e;--chartaxis:#7f8ea3}
+*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:12px/1.4 "Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden;font-variant-numeric:tabular-nums}
+input[type=date]{color-scheme:light}:root[data-theme=dark] input[type=date]{color-scheme:dark}
+.rib{display:flex;flex-wrap:wrap;align-items:stretch;row-gap:3px;padding:3px 4px 2px;border-bottom:1px solid var(--line);background:var(--bg);box-shadow:inset 0 -2px 0 var(--acc)}
+.rg{display:flex;flex-direction:column;align-items:center;padding:0 5px;border-right:1px solid var(--line)}.rg:last-child{border:0}
+.rg.brand{justify-content:center;padding:0 8px 0 4px}.bname{font-size:10px;font-weight:700;letter-spacing:.14em;margin-top:2px;color:var(--fg)}
+.rg .btns{display:flex;gap:1px;flex:1;align-items:center}.rg .cap{font-size:10.5px;color:var(--mute);margin-top:2px;white-space:nowrap}
+.tb.big{font-weight:600;padding:3px 10px}.tb.tog{opacity:.45}.tb.tog.on{opacity:1;background:var(--tog);border-color:var(--togb)}
+.tb{background:transparent;border:1px solid transparent;border-radius:3px;color:var(--fg);padding:3px 5px;cursor:pointer;font:inherit;white-space:nowrap;transition:background .12s,border-color .12s}
+.tb:hover{background:var(--tbh);border-color:var(--tbb)}.tb:disabled{color:var(--off);cursor:default;background:none;border-color:transparent}
+.tb.on{background:var(--tog);border-color:var(--togb)}
+.work{flex:1;display:flex;min-height:0}
+.tree{width:220px;min-width:160px;border-right:1px solid var(--line);background:var(--pane);overflow:auto;padding:4px 0}
+#q{position:sticky;top:-4px;z-index:1;margin:-4px 0 4px;border-radius:0;border-width:0 0 1px;padding:5px 8px}
+.tree .g{padding:3px 8px;font-weight:600;cursor:pointer;user-select:none;display:flex;gap:6px;align-items:center}
+.tree .g .n{color:var(--mute);font-weight:400;font-family:var(--mono)}.tree .g:hover{background:var(--hover)}.tree .g.sel{background:var(--sel);box-shadow:inset 3px 0 0 var(--acc)}
+.tw{display:inline-block;width:11px;color:var(--mute);cursor:pointer;flex:none}
+i.found{font-style:italic;color:var(--mute)}
+.tree input,.hc input{width:auto;margin:0 4px 0 0;vertical-align:-2px}.hc{display:flex;align-items:center;cursor:default}
+td.p{padding:2px 6px}.bar{position:relative;height:16px;border:1px solid var(--barb);background:var(--bar);min-width:170px;border-radius:3px;overflow:hidden}.bar .fill{height:100%;background:var(--barok);transition:width .45s cubic-bezier(.2,.8,.2,1)}.bar.ko .fill{background:var(--barko);animation:blink 1.2s steps(2,start) infinite}
+.bar span{position:absolute;inset:0;text-align:center;line-height:16px;font-size:11px;color:var(--fg)}.bar.ko span{color:#fff;font-weight:600}.bar.off{background:var(--baroff);border-color:var(--line2)}.bar.off span{color:var(--mute)}
+.tree .h{transition:background .12s;padding:2px 8px 2px 22px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;gap:6px;align-items:center}
+.tree .h:hover{background:var(--hover)}.tree .h.sel{background:var(--sel);box-shadow:inset 3px 0 0 var(--acc)}
+.dragging{opacity:.4}.tree .g.dropover,tr.ghead.dropover td{background:var(--sel)!important;box-shadow:inset 0 0 0 1px var(--acc)}
+.tree .h[draggable],tr.row[draggable]{cursor:grab}.tree .h[draggable]:active,tr.row[draggable]:active{cursor:grabbing}
+.center{flex:1;display:flex;flex-direction:column;min-width:0}
+.gridwrap{flex:1;overflow:auto;background:var(--pane)}
+table{border-collapse:collapse;width:100%}
+th{position:sticky;top:0;background:var(--head);border-bottom:1px solid var(--line);border-right:1px solid var(--line2);text-align:left;font-weight:600;padding:4px 8px;white-space:nowrap;color:var(--mute);font-size:11px;text-transform:uppercase;letter-spacing:.04em;z-index:1}
+td{padding:3px 8px;border-bottom:1px solid var(--line2);border-right:1px solid var(--line2);white-space:nowrap;font-family:var(--mono)}
+td.t{font-family:"Segoe UI",system-ui,sans-serif}td.r{text-align:right}
+tr.row{cursor:default}tr.row td{transition:background .12s}tr.row:hover td{background:var(--hover)}tr.row.sel td{background:var(--sel)}tr.row.sel td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
+tr.ghead td{background:var(--ghead);font-family:"Segoe UI",system-ui,sans-serif;font-weight:600;color:var(--fg);border-right:0}
+.st{display:inline-block;width:8px;height:8px;margin-right:6px;vertical-align:0;border-radius:50%}
+.st.up{animation:pulse 2.4s ease-out infinite}.st.down{animation:blink 1.2s steps(2,start) infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 var(--up)}70%{box-shadow:0 0 0 5px transparent}100%{box-shadow:0 0 0 0 transparent}}@keyframes blink{to{opacity:.35}}
+@media(prefers-reduced-motion:reduce){.st{animation:none!important}}
+.strip{display:inline-flex;gap:1px;height:10px;vertical-align:-1px}.strip i{display:inline-block;width:3px;height:10px;background:var(--up);border-radius:1px;opacity:.85}.strip i.ko{background:var(--down);opacity:1}
+tr.row.isdown td{background:var(--downrow)}tr.row.isdown.sel td{background:var(--downrowsel)}
+@media print{.rib,.tree,.split,.statbar,.tabs,.scrim{display:none!important}.work,.center,.bottom{display:block;height:auto!important;overflow:visible!important}.pane{display:none}.pane.on{display:block}body{overflow:visible}}
+.st.up{background:var(--up)}.st.down{background:var(--down)}.st.off{background:var(--off)}.st.warn{background:var(--warn)}
+.c-up{color:var(--up)}.c-down{color:var(--down)}.c-mute{color:var(--mute)}
+.bottom{height:260px;min-height:120px;border-top:1px solid var(--line);display:flex;flex-direction:column;background:var(--pane)}
+.tabs{display:flex;background:var(--bg);border-bottom:1px solid var(--line);padding:0 4px}
+.tabs button{background:none;border:0;white-space:nowrap;border-bottom:2px solid transparent;padding:5px 10px;cursor:pointer;color:var(--mute);font:inherit}
+.tabs button.on{color:var(--fg);border-bottom-color:var(--acc)}.tabs button{transition:color .12s}.tabs .sp{flex:1}.tabs .info{align-self:center;color:var(--mute);font-family:var(--mono);padding-right:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:40vw}
+.pane{flex:1;overflow:auto;display:none}.pane.on{display:block}
+.pane pre{margin:0;padding:8px 10px;font:12px/1.5 var(--mono);white-space:pre-wrap}
+.statbar{display:flex;gap:0;border-top:1px solid var(--line);background:var(--bg);font-family:var(--mono);color:var(--fg)}
+.statbar span{padding:2px 10px;border-right:1px solid var(--line)}.statbar .sp{flex:1;border:0}
+.chartbox{display:flex;height:200px;border-bottom:1px solid var(--line)}
+.chartbox canvas{flex:1;min-width:0;height:100%;background:var(--pane);border-right:1px solid var(--line2)}
+.chartbox .stats{width:260px;padding:8px 10px;font-family:var(--mono);overflow:auto}
+#statsrows>div{display:flex;justify-content:space-between;gap:12px;padding:1px 0;white-space:nowrap}#statsrows>div span:first-child{color:var(--mute)}
+.range{display:flex;gap:2px;align-self:center;padding-right:6px}.range button{font:inherit;padding:1px 8px;border:1px solid var(--line);background:var(--btn);cursor:pointer;color:var(--fg)}.range button.on{background:var(--sel);border-color:var(--selb)}
+.scanrow{display:flex;gap:6px;padding:6px 10px;border-bottom:1px solid var(--line2);align-items:center}
+input,select{font:inherit;color:var(--fg);background:var(--pane);border:1px solid var(--inb);border-radius:3px;padding:3px 6px;width:100%}input:focus,select:focus{outline:2px solid var(--acc);outline-offset:-1px;border-color:var(--acc)}
+input.mono{font-family:var(--mono)}
+.btn{font:inherit;background:var(--btn);border:1px solid var(--inb);border-radius:3px;padding:3px 14px;cursor:pointer;color:var(--fg);min-width:72px;transition:background .12s}.btn:hover{background:var(--btnh);border-color:var(--acc)}.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}.btn.pri:hover{filter:brightness(1.1)}
+.scrim{position:fixed;inset:0;background:var(--scrim);display:none;align-items:center;justify-content:center;z-index:5;backdrop-filter:blur(2px)}.scrim.on{display:flex}.scrim.on .dlg{animation:pop .14s ease-out}@keyframes pop{from{transform:scale(.97);opacity:0}}
+.dlg{background:var(--pane);border:1px solid var(--dlgb);border-radius:4px;box-shadow:0 12px 40px #0006;min-width:460px;max-width:92vw}
+.dlg .ttl{padding:8px 12px;font-weight:600;border-bottom:1px solid var(--line);background:var(--bg)}
+.dlg .body{padding:12px}.dlg .foot{padding:8px 12px;border-top:1px solid var(--line);background:var(--bg);display:flex;justify-content:flex-end;gap:6px}
+.form{display:grid;grid-template-columns:max-content 1fr max-content 1fr;gap:6px 10px;align-items:center}.form label{color:var(--fg);white-space:nowrap}
+fieldset{border:1px solid var(--line);padding:6px 10px 8px;margin:0 0 8px}legend{color:var(--mute);padding:0 4px}
+.chk{display:flex;gap:16px}.chk label{display:flex;gap:4px;align-items:center}.chk input{width:auto}
+#evlog td{font-family:var(--mono)}
+body.viewer .adm{display:none!important}body.viewer .tree input,body.viewer .hc input{pointer-events:none;opacity:.5}
+.healthbar{padding:6px 12px;background:var(--down);color:#fff;font-weight:600}
+.setupbar{display:flex;align-items:center;gap:10px;padding:6px 12px;background:var(--tog);border-bottom:1px solid var(--togb)}.setupbar .btn{padding:2px 12px}
+.badge{display:inline-block;min-width:16px;padding:0 4px;margin-left:4px;border-radius:8px;background:var(--down);color:#fff;font-size:10px;line-height:16px;text-align:center}.badge:empty{display:none}
+.acct{display:flex;align-items:center;gap:6px}.av{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:var(--acc);color:#fff;font-size:10px;font-weight:700;text-transform:uppercase}
+.dlg .sub{color:var(--mute);margin:0 0 8px}.dlg table td .btn{min-width:0;padding:1px 8px;margin-right:4px}.dlg .ok{color:var(--up)}.dlg .err{color:var(--down)}
+.cm{position:fixed;z-index:20;min-width:200px;background:var(--pane);border:1px solid var(--dlgb);border-radius:4px;box-shadow:0 8px 28px #0005;padding:4px 0;font-size:12px;animation:pop .1s ease-out}
+.cm div{padding:5px 14px 5px 12px;cursor:default;display:flex;justify-content:space-between;gap:24px;white-space:nowrap}.cm div:hover{background:var(--sel)}.cm div.dis{color:var(--mute);pointer-events:none}
+.cm div span:last-child{color:var(--mute);font-family:var(--mono);font-size:11px}.cm hr{border:0;border-top:1px solid var(--line2);margin:4px 0}.cm b{display:block;padding:3px 12px;color:var(--mute);font-weight:600;font-size:11px}
+.split{flex:none;position:relative;z-index:3;touch-action:none;transition:background .12s}.split:hover,.split.on{background:var(--acc)}.split.v{width:5px;margin:0 -2px 0 -3px;cursor:col-resize}.split.h{height:5px;margin:-3px 0 -2px;cursor:row-resize}
+@media(max-width:800px){.tree{display:none}.chartbox .stats{display:none}.split.v{display:none}}
+</style></head><body>
+<div class="rib">
+ <div class="rg brand"><img src="/logo.png?v=2" alt="" width="34" height="34"><div class="bname">BLITZKRIEG</div></div>
+ <div class="rg"><div class="btns"><button class="tb big adm" id="b_pause" onclick="togglePause()">Stop</button></div><div class="cap">Ping</div></div>
+ <div class="rg"><div class="btns"><button class="tb adm" onclick="newHost()">Add host</button><button class="tb adm" id="b_edit" disabled onclick="editHost(sel)">Edit</button><button class="tb adm" id="b_del" disabled onclick="delHost(sel)">Delete</button><button class="tb" onclick="tab('scan')">Scanner</button><button class="tb adm" title="Import hosts from a CSV file" onclick="openImport()">Import</button><button class="tb" title="Export the host list as CSV" onclick="location.href='/api/hosts.csv'">Export</button></div><div class="cap">Hosts</div></div>
+ <div class="rg"><div class="btns"><button class="tb" title="Live event dashboard: what went down and up, with exact times, names and IPs" onclick="window.open('/dashboard','_blank')">Dashboard</button><button class="tb" onclick="tab('events')">Activity</button><button class="tb" onclick="tab('alarm')">Alarm log</button><button class="tb" onclick="tab('ping')">Ping log</button><button class="tb" title="Ping statistics" onclick="tab('stats')">Statistics</button></div><div class="cap">Logs and statistics</div></div>
+ <div class="rg"><div class="btns"><button class="tb" id="b_csv" disabled onclick="location.href=`/api/export?id=${sel.id}&${spanq()}`" title="Export the selected host's ping log as CSV">CSV</button><button class="tb" onclick="tab('report')">Report</button><button class="tb" onclick="window.print()">Print</button></div><div class="cap">Tools</div></div>
+ <div class="rg"><div class="btns"><button class="tb tog on" id="t_sound" onclick="toggleN(this)">Sound</button><button class="tb tog on" id="t_tray" onclick="toggleN(this)">Popup</button></div><div class="cap">Notifications</div></div>
+ <div class="rg"><div class="btns"><button class="tb" onclick="openSettings('mail')">Alerts</button><button class="tb" onclick="openSettings('general')">Settings</button><button class="tb adm" onclick="openUsers()">Users<span class="badge" id="reqbadge"></span></button><button class="tb adm" onclick="openUpdates()">Updates</button><button class="tb" title="Version, credits and terms" onclick="openAbout()">About</button></div><div class="cap">Service</div></div>
+ <div class="rg" id="rg_auth" style="display:none"><div class="btns"><button class="tb acct" id="b_acct" onclick="acctMenu(this)"><span class="av" id="av"></span><span id="whoami"></span> ▾</button></div><div class="cap">Account</div></div>
+ <div class="rg"><div class="btns"><button class="tb" id="b_theme" onclick="setTheme(document.documentElement.dataset.theme=='dark'?'light':'dark')">Dark</button></div><div class="cap">View</div></div>
+</div>
+<div class="healthbar" id="healthbar" style="display:none"></div>
+<div class="setupbar" id="setupbar" style="display:none"><b>No accounts yet.</b> <span id="setup_txt"></span> <button class="btn pri" id="setup_btn" onclick="openSetup()">Create admin account</button><button class="btn" onclick="hideSetup()">Later</button></div>
+<div class="work">
+ <div class="tree" id="treewrap"><input id="q" type="search" placeholder="Search hosts or groups" autocomplete="off" oninput="render(true)"><div id="tree"></div></div><div class="split v" data-s="tree" title="Drag to resize, double-click to reset"></div>
+ <div class="center">
+  <div class="gridwrap"><table id="grid"><thead><tr>
+   <th>Host</th><th style="min-width:180px">Ping Response</th><th class="r">Min Response</th><th class="r">Avg Response</th><th class="r">Max Response</th><th class="r">Lost Packets</th><th class="r">Duration</th><th>Address</th><th>History</th><th class="r">Sent 1h</th><th class="r">Lost</th><th class="r">Interval s</th><th class="r">Timeout ms</th><th class="r">TTL</th><th>Down since</th><th>Alerts</th>
+  </tr></thead><tbody></tbody></table></div>
+  <div class="split h" data-s="bottom" title="Drag to resize, double-click to reset"></div>
+  <div class="bottom">
+   <div class="tabs">
+    <button class="on" data-t="events" onclick="tab('events')">Activity</button><button data-t="alarm" onclick="tab('alarm')">Alarm log</button><button data-t="ping" onclick="tab('ping')">Ping log</button><button data-t="stats" onclick="tab('stats')">Ping statistics</button><button data-t="scan" onclick="tab('scan')">Scan</button><button data-t="report" onclick="tab('report')">Report</button>
+    <span class="sp"></span><span class="info" id="tabinfo"></span><input type="date" id="day" style="width:auto;padding:0 4px;margin-right:6px;font-family:var(--mono)" title="Show one day instead of a range" onchange="refreshTab()"><span class="range" id="range"><button class="on" onclick="setHours(1,this)">1h</button><button onclick="setHours(6,this)">6h</button><button onclick="setHours(24,this)">24h</button><button onclick="setHours(168,this)">7d</button></span>
+   </div>
+   <div class="pane" id="p_ping"><table id="pinglog"><thead><tr><th style="width:170px">Time</th><th>Host</th><th>Address</th><th>Result</th><th class="r">RTT</th><th class="r">Bytes</th></tr></thead><tbody></tbody></table></div>
+   <div class="pane" id="p_alarm"><table id="alarmlog"><thead><tr><th>Host</th><th>Address</th><th>Down at</th><th>Up at</th><th class="r">Duration</th></tr></thead><tbody></tbody></table></div>
+   <div class="pane" id="p_stats"><div class="chartbox"><canvas id="chart"></canvas><div class="split v" data-s="stats" title="Drag to resize, double-click to reset"></div><div class="stats" id="statsbox"><div id="statsrows" class="c-mute">Select a host.</div></div></div><div class="split h" data-s="chart" title="Drag to resize, double-click to reset"></div><table id="hourly"><thead><tr><th>Hour</th><th class="r">Sent</th><th class="r">Lost</th><th class="r">Min ms</th><th class="r">Avg ms</th><th class="r">Max ms</th></tr></thead><tbody></tbody></table></div>
+   <div class="pane on" id="p_events"><table id="evlog"><thead><tr><th style="width:170px">Date &amp; time</th><th>Activity</th><th>Detail</th></tr></thead><tbody></tbody></table></div>
+   <div class="pane" id="p_scan"><div class="scanrow"><label>Range</label><input class="mono" id="scanrange" style="width:260px" placeholder="192.168.1.1-254  or  10.0.0.0/24"><label>Timeout ms</label><input class="mono" id="scantimeout" type="number" value="500" style="width:80px"><button class="btn" onclick="runScan()">Start</button><span class="c-mute" id="scanmsg"></span></div><table id="scanres"><thead><tr><th>Address</th><th class="r">RTT</th><th></th></tr></thead><tbody></tbody></table></div>
+   <div class="pane" id="p_report"><pre id="report"></pre></div>
+  </div>
+ </div>
+</div>
+<div class="statbar"><span id="s_count"></span><span id="s_updown"></span><span id="s_poll">polling</span><span id="s_mail" class="c-down" style="display:none"></span><span class="sp"></span><span id="s_ver" class="c-mute"></span><span id="s_time"></span></div>
+
+<div class="scrim" id="d_host"><div class="dlg"><div class="ttl" id="h_ttl">Host</div><div class="body">
+ <fieldset><legend>Host</legend><div class="form">
+  <label>Name</label><input id="f_name"><label>Group</label><input id="f_grp" value="Default">
+  <label>Address</label><input class="mono" id="f_address" placeholder="IP or hostname"><label>Enabled</label><select id="f_enabled"><option value="1">Yes</option><option value="0">No</option></select>
+ </div></fieldset>
+ <fieldset><legend>Ping</legend><div class="form">
+  <label>Interval, s</label><input class="mono" id="f_interval" type="number" min="1" value="5"><label>Timeout, ms</label><input class="mono" id="f_timeout" type="number" min="100" value="1000">
+  <label>Packet size, B</label><input class="mono" id="f_size" type="number" min="0" value="32"><label>TTL</label><input class="mono" id="f_ttl" type="number" min="1" max="255" value="128">
+  <label>Attempts before alarm ON</label><input class="mono" id="f_fails" type="number" min="1" value="3"><label>Attempts before alarm OFF</label><input class="mono" id="f_fails_clear" type="number" min="1" value="1">
+ </div></fieldset>
+ <fieldset><legend>Alarm notifications</legend><div class="chk">
+  <label><input type="checkbox" id="f_alert_tray" checked>Popup</label><label><input type="checkbox" id="f_alert_sound" checked>Sound</label><label><input type="checkbox" id="f_alert_email">E-mail</label><label><input type="checkbox" id="f_alert_telegram">Telegram</label><label style="margin-left:auto"><input type="checkbox" id="f_alert_up" checked>Also notify when back UP</label>
+ </div></fieldset>
+</div><div class="foot"><button class="btn pri" onclick="saveHost()">OK</button><button class="btn" onclick="closeDlg('d_host')">Cancel</button></div></div></div>
+
+<div class="scrim" id="d_imp"><div class="dlg"><div class="ttl">Import hosts from CSV</div><div class="body">
+ <p class="c-mute" style="margin:0 0 8px">Columns (header row optional): <span class="mono">name,address,group,interval,timeout,size,fails</span>. Only <b>address</b> is required; a plain list of IPs works too. Addresses already monitored are skipped.</p>
+ <input type="file" id="imp_file" accept=".csv,.txt" style="margin-bottom:8px" onchange="this.files[0]&&this.files[0].text().then(t=>$('#imp_text').value=t)">
+ <textarea id="imp_text" class="mono" rows="10" style="width:100%;box-sizing:border-box;font:12px var(--mono);color:var(--fg);background:var(--pane);border:1px solid var(--inb);border-radius:3px;padding:6px" placeholder="core-sw1,10.0.0.1,Switches&#10;core-sw2,10.0.0.2,Switches&#10;10.0.0.3"></textarea>
+ <div class="c-mute" id="imp_msg" style="margin-top:6px"></div>
+</div><div class="foot"><button class="btn pri" onclick="runImport()">Import</button><button class="btn" onclick="closeDlg('d_imp')">Cancel</button></div></div></div>
+<div class="scrim" id="d_setup"><div class="dlg" style="min-width:380px"><div class="ttl">Create the admin account</div><div class="body">
+ <p class="sub">This will be you. After this, everyone signs in, and you decide who gets access in Users.</p>
+ <div class="form" style="grid-template-columns:max-content 1fr"><label>User name</label><input id="su_name" autocomplete="username" placeholder="wahaj"><label>Password</label><input id="su_pw" type="password" autocomplete="new-password"><label>Repeat password</label><input id="su_pw2" type="password" autocomplete="new-password"></div>
+ <div class="err" id="su_msg" style="margin-top:8px;min-height:16px"></div>
+</div><div class="foot"><button class="btn pri" onclick="createAdmin()">Create and sign in</button><button class="btn" onclick="closeDlg('d_setup')">Cancel</button></div></div></div>
+<div class="scrim" id="d_users"><div class="dlg" style="min-width:560px"><div class="ttl">Users</div><div class="body">
+ <fieldset id="fs_req" style="display:none"><legend>Waiting for approval</legend><table id="reqs"><tbody></tbody></table></fieldset>
+ <fieldset><legend>Accounts</legend><table id="users"><thead><tr><th>User</th><th>Role</th><th>Since</th><th></th></tr></thead><tbody></tbody></table></fieldset>
+ <fieldset><legend>Add a user</legend><div class="form" style="grid-template-columns:max-content 1fr max-content 1fr max-content">
+  <label>User name</label><input id="u_name" placeholder="ali"><label>Password</label><input id="u_pass" type="password" autocomplete="new-password">
+  <select id="u_role" style="width:auto"><option value="viewer">Viewer: can look</option><option value="admin">Admin: can change everything</option></select></div>
+  <div class="row" style="margin-top:8px"><button class="btn pri" onclick="addUser()">Add user</button><span id="u_msg"></span></div></fieldset>
+ <p class="sub" style="margin:4px 0 0">Coworkers can also ask for an account themselves: "Request access" on the sign-in page. Their request shows up here.</p>
+</div><div class="foot"><button class="btn" onclick="closeDlg('d_users')">Close</button></div></div></div>
+<div class="scrim" id="d_about"><div class="dlg" style="min-width:360px"><div class="ttl">About Blitzkrieg</div><div class="body" style="text-align:center">
+ <img src="/logo.png?v=2" alt="" width="64" height="64"><div style="font-weight:700;letter-spacing:.12em;margin:6px 0 2px">BLITZKRIEG</div><div class="c-mute" id="ab_ver"></div>
+ <p style="margin:12px 0 4px">Created by Sameer Alhindi</p><p class="c-mute" style="margin:0 0 10px">Copyright (c) 2026 Sameer Alhindi. Released under the MIT License.</p><a href="/terms" target="_blank">Terms and Conditions</a>
+</div><div class="foot"><button class="btn" onclick="closeDlg('d_about')">Close</button></div></div></div>
+<div class="scrim" id="d_pw"><div class="dlg" style="min-width:380px"><div class="ttl" id="pw_ttl">Change my password</div><div class="body">
+ <div class="form" style="grid-template-columns:max-content 1fr"><label id="pw_oldl">Current password</label><input id="pw_old" type="password" autocomplete="current-password"><label>New password</label><input id="pw_new" type="password" autocomplete="new-password"><label>Repeat new password</label><input id="pw_new2" type="password" autocomplete="new-password"></div>
+ <div id="pw_msg" style="margin-top:8px;min-height:16px"></div>
+</div><div class="foot"><button class="btn pri" onclick="savePw()">Save</button><button class="btn" onclick="closeDlg('d_pw')">Cancel</button></div></div></div>
+<div class="scrim" id="d_upd"><div class="dlg" style="min-width:520px"><div class="ttl">Updates</div><div class="body">
+ <p class="sub" id="up_ver"></p>
+ <fieldset><legend>Install a new version on this PC</legend>
+  <input type="file" id="up_file" accept=".exe" style="margin-bottom:8px"><div class="row"><button class="btn pri" id="up_btn" onclick="uploadUpdate()">Install</button><span id="up_msg"></span></div>
+  <p class="sub" style="margin:8px 0 0">Blitzkrieg restarts by itself in a few seconds. Hosts, users and history are kept. Other PCs that get updates from this one follow within 30 minutes.</p></fieldset>
+ <fieldset><legend>Get updates from another PC</legend><div class="form" style="grid-template-columns:max-content 1fr">
+  <label>Update source</label><input class="mono" id="up_src" placeholder="http://MAINPC:8800">
+  <label>Update key</label><input class="mono" id="up_key" type="password" autocomplete="off" placeholder="same long secret on every PC"></div>
+  <div class="row" style="margin-top:6px"><label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="up_auto" style="width:auto">Check automatically every 30 minutes</label></div>
+  <div class="row" style="margin-top:6px"><button class="btn" onclick="saveUpdSrc()">Save</button><button class="btn" onclick="checkUpd()">Check now</button><span id="up_stat" class="c-mute"></span></div>
+  <p class="sub" style="margin:8px 0 0" id="up_tip"></p>
+  <p class="sub" style="margin:4px 0 0">Safety: an update from another PC is installed only if it is signed with the same update key. Type the same key here and on the PC it comes from. Without a key nothing is installed automatically.</p></fieldset>
+</div><div class="foot"><button class="btn" onclick="closeDlg('d_upd')">Close</button></div></div></div>
+<div class="scrim" id="d_set"><div class="dlg"><div class="ttl" id="s_ttl">Settings</div><div class="body">
+ <fieldset id="fs_mail"><legend>E-mail (SMTP)</legend><div class="form">
+  <label>Server</label><input class="mono" id="s_smtp_host"><label>Port</label><input class="mono" id="s_smtp_port">
+  <label>User</label><input id="s_smtp_user"><label>Password</label><input id="s_smtp_pass" type="password">
+  <label>From</label><input id="s_mail_from"><label>To</label><input id="s_mail_to" placeholder="a@x.com, b@x.com">
+ </div></fieldset>
+ <fieldset id="fs_tg"><legend>Telegram</legend><div class="form">
+  <label>Bot token</label><input class="mono" id="s_tg_token" type="password" placeholder="123456:ABC..."><label>Chat id</label><input class="mono" id="s_tg_chat" placeholder="-100123456 or 987654">
+  <span class="c-mute" style="grid-column:span 4">Create a bot with @BotFather, copy its token. Start a chat with the bot (or add it to a group) and send any message. Your chat id: open https://api.telegram.org/bot&lt;token&gt;/getUpdates and read "chat":{"id":...}.</span>
+ </div></fieldset>
+ <fieldset id="fs_net"><legend>Network and safety</legend><div class="form">
+  <label>Who can open Blitzkrieg</label><select id="s_listen"><option value="network">Everyone on the network (coworkers)</option><option value="local">Only this PC</option></select>
+  <label>Network check address</label><input class="mono" id="s_canary" placeholder="auto: this PC's gateway">
+  <label>Encryption (HTTPS)</label><select id="s_https"><option value="1">On (recommended)</option><option value="0">Off</option></select>
+  <span style="grid-column:span 2"><a href="/api/cert" download>Download this PC's certificate</a></span>
+  <span class="c-mute" style="grid-column:span 4">With HTTPS on, another computer shows a "not private" warning until it trusts this PC's Blitzkrieg certificate authority. To trust it, once per computer: download the certificate above, open it, Install Certificate, Current User, "Place all certificates in the following store", Trusted Root Certification Authorities, then Yes on the Windows warning. It stays valid when this PC's address changes. Encryption and "Who can open" apply after Blitzkrieg restarts.</span>
+  <span class="c-mute" style="grid-column:span 4"> The network check address is pinged before raising alarms: if it stops answering, this PC lost its own network and client alarms are held. Leave empty to use the gateway automatically.</span>
+ </div></fieldset>
+ <fieldset id="fs_rep"><legend>Reports and history</legend><div class="form">
+  <label>Daily report at hour</label><input class="mono" id="s_report_hour" type="number" min="0" max="23"><label>Keep ping history, days</label><input class="mono" id="s_keep_days" type="number" min="1">
+ </div></fieldset>
+</div><div class="foot"><button class="btn" id="b_testmail" style="margin-right:auto" onclick="saveSettings(false).then(()=>post('/api/testmail',{})).then(r=>alert(r.ok?'Test mail sent. Check the inbox (and spam).':'Mail failed:\n'+r.error))">Send test mail</button><button class="btn" id="b_testtg" style="margin-right:auto" onclick="saveSettings(false).then(()=>post('/api/testtelegram',{})).then(r=>alert(r.ok?'Telegram message sent.':'Telegram failed:\n'+r.error))">Send test Telegram</button><button class="btn pri" onclick="saveSettings()">OK</button><button class="btn" onclick="closeDlg('d_set')">Cancel</button></div></div></div>
+
+<script>
+const $=s=>document.querySelector(s);
+function setTheme(t){document.documentElement.dataset.theme=t;try{localStorage.setItem('theme',t)}catch(e){}const b=$('#b_theme');if(b)b.textContent=t==='dark'?'Light':'Dark';if(typeof curTab!=='undefined'&&curTab==='stats')drawChart()}
+try{setTheme(localStorage.getItem('theme')||'light')}catch(e){}let sel=null,hosts=[],hours=1,lastEv=Date.now()/1000,editing=null,curTab='events',collapsed={},grpF=null;   // grpF: the group picked in the tree (null = all hosts)
+const pad=n=>String(n).padStart(2,'0');
+const fmt=t=>{if(!t)return'';const d=new Date(t*1000);return`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`};
+const dur=s=>{s=Math.max(0,s|0);return s<3600?`${pad(s/60|0)}:${pad(s%60)}`:`${s/3600|0}:${pad(s/60%60|0)}:${pad(s%60)}`};
+const ms=v=>v==null?'':v===0?'&lt;1':v<1?v.toFixed(2):v.toFixed(1);   // Windows ICMP reports <1 ms as 0
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function get(u,ms){const r=await fetch(u,ms?{signal:AbortSignal.timeout(ms)}:{});if(r.status===401){location.reload();throw new Error('login')}return r.json()}
+async function post(u,b){const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});if(r.status===401){location.reload();return{}}const j=await r.json();if(r.status===403&&j.error&&!u.endsWith('/login'))alert(j.error);return j}
+function closeDlg(id){$('#'+id).classList.remove('on');document.activeElement&&document.activeElement.blur()}
+function tab(t){curTab=t;document.querySelectorAll('.tabs button[data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===t));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id==='p_'+t));refreshTab()}
+function status(h){return!h.enabled?'off':h.down_since?'down':h.last?(h.last.ok?'up':'warn'):'off'}
+function select(h){sel=h;$('#b_edit').disabled=$('#b_del').disabled=$('#b_csv').disabled=!h;render(true);if(curTab==='stats'||curTab==='ping')refreshTab()}
+let structKey='';
+let scale=100;
+function hostLabel(h){if(h.name)return esc(h.name);if(h.found_name)return`<i class="found" title="Found automatically via ${esc(h.found_src)}${h.found_all?' ('+esc(h.found_all)+')':''}">${esc(h.found_name)}</i>`;return esc(h.address)}
+function bar(h){const st=status(h);if(st==='off')return'<div class="bar off"><span>Disabled</span></div>';if(!h.last)return'<div class="bar"><span class="c-mute">waiting</span></div>';
+ if(!h.last.ok)return'<div class="bar ko"><div class="fill" style="width:100%"></div><span>TimedOut</span></div>';
+ return`<div class="bar ok"><div class="fill" style="width:${Math.min(100,100*h.last.rtt/scale).toFixed(0)}%"></div><span>${h.last.rtt<1?'<1':h.last.rtt.toFixed(0)} ms</span></div>`}
+function cells(h){const st=status(h),s=h.stats,lost=s.n-(s.ok||0),loss=s.n?(100*lost/s.n).toFixed(1)+' %':'';
+ return [[`<span class="hc"><input type="checkbox" ${h.enabled?'checked':''} onclick="event.stopPropagation();toggleHost(${h.id},this.checked)"><span class="st ${st}"></span>${hostLabel(h)}</span>`,'t'],[bar(h),'p'],
+  [s.mn==null?'':ms(s.mn)+' ms','r'],[s.avg==null?'':ms(s.avg)+' ms','r'],[s.mx==null?'':ms(s.mx)+' ms','r'],[loss,'r '+(lost?'c-down':'')],[h.since?dur(Date.now()/1000-h.since):'','r '+(st==='down'?'c-down':'')],
+  [esc(h.address),''],[`<span class="strip">${[...h.strip].map(c=>`<i class="${c==='1'?'ok':'ko'}"></i>`).join('')}</span>`,''],[String(s.n||0),'r'],[String(lost||0),'r '+(lost?'c-down':'')],
+  [String(h.interval),'r'],[String(h.timeout),'r'],[String(h.ttl),'r'],[fmt(h.down_since),''],[[h.alert_tray&&'popup',h.alert_sound&&'sound',h.alert_email&&'mail',h.alert_telegram&&'telegram'].filter(Boolean).join(', '),'t']]}
+async function toggleHost(id,on){if(me.role==='viewer')return load();const h=hosts.find(x=>x.id===id);if(h){await post('/api/hosts',{...h,enabled:on?1:0});load()}}
+const qval=()=>($('#q').value||'').trim().toLowerCase(),qmatch=h=>{const q=qval();return!q||[h.name,h.address,h.found_name,h.grp].some(v=>v&&String(v).toLowerCase().includes(q))};
+function render(force){
+ const tb=$('#grid tbody'),tr=$('#tree'),hosts_=hosts.filter(qmatch),Q=qval();let up=0,down=0,polling=0;if(grpF!=null&&!hosts.some(h=>h.grp===grpF))grpF=null;
+ scale=Math.max(100,...hosts.map(h=>h.stats.mx||0));
+ const key=hosts.map(h=>h.id+':'+h.grp+':'+h.name+':'+h.enabled+':'+(status(h)==='down')).join('|')+'|'+(sel&&sel.id)+'|'+JSON.stringify(collapsed)+'|'+grpF+'|'+Q;
+ if(key!==structKey||force){structKey=key;let html='',thtml=`<div class="g all ${grpF==null?'sel':''}" title="Show every host"><span class="tw"></span>All hosts<span class="n">(${hosts_.length})</span></div>`,g=null;
+  for(const h of hosts_){const st=status(h);
+   if(h.grp!==g){g=h.grp;const n=hosts_.filter(x=>x.grp===g),d=n.filter(x=>status(x)==='down').length;
+    if(grpF==null||g===grpF)html+=`<tr class="ghead" data-g="${esc(g)}"><td colspan="16">${esc(g)} <span class="c-mute">(${n.length}${d?`, <span class="c-down">${d} down</span>`:''})</span></td></tr>`;
+    thtml+=`<div class="g ${d?'c-down':''} ${grpF===g?'sel':''}" data-g="${esc(g)}" title="Show only this group"><span class="tw" data-gc title="Expand / collapse">${collapsed[g]?'▸':'▾'}</span>${esc(g)}<span class="n">(${n.length})${d?` <span class="c-down">${d} down</span>`:''}</span></div>`}
+   if(!collapsed[g]||Q)thtml+=`<div class="h ${sel&&sel.id===h.id?'sel':''} ${st==='down'?'c-down':''} ${h.enabled?'':'c-mute'}" data-id="${h.id}" draggable="true">${hostLabel(h)}</div>`;
+   if(grpF==null||g===grpF)html+=`<tr class="row ${sel&&sel.id===h.id?'sel':''} ${st==='down'?'isdown':''}" data-id="${h.id}" draggable="true">${cells(h).map(([v,c])=>`<td class="${c}">${v}</td>`).join('')}</tr>`}
+  tb.innerHTML=html||(Q&&'<tr><td colspan="16" class="t c-mute">No host or group matches the search.</td></tr>')||'<tr><td colspan="16" class="t c-mute">No hosts. Click "Add host", "Import CSV" or "Scanner".</td></tr>';tr.innerHTML=thtml;
+  tb.querySelectorAll('tr.row').forEach(r=>{r.onclick=e=>{if(e.target.tagName!=='INPUT')select(hosts.find(x=>x.id==r.dataset.id))};r.ondblclick=e=>{if(e.target.tagName!=='INPUT')editHost(sel)}});
+  tr.querySelectorAll('.h').forEach(r=>r.onclick=e=>{if(e.target.tagName!=='INPUT')select(hosts.find(x=>x.id==r.dataset.id))});
+  tr.querySelectorAll('.g').forEach(r=>r.onclick=e=>{const g=r.dataset.g;if(e.target.closest('[data-gc]'))collapsed[g]=!collapsed[g];else grpF=g===undefined||grpF===g?null:g;render(true)})}
+ else{for(const h of hosts){const row=tb.querySelector(`tr.row[data-id="${h.id}"]`);if(!row)continue;const tds=row.children;
+   cells(h).forEach(([v,c],i)=>{if(tds[i].innerHTML!==v)tds[i].innerHTML=v;if(tds[i].className!==c)tds[i].className=c})}}
+ const view=grpF==null&&!Q?hosts:hosts.filter(h=>tb.querySelector(`tr.row[data-id="${h.id}"]`));
+ for(const h of view){const st=status(h);if(st==='up')up++;if(st==='down')down++;if(h.enabled)polling++}
+ $('#s_count').textContent=grpF==null&&!Q?`Hosts: ${hosts.length}`:`Hosts: ${view.length} of ${hosts.length}${grpF==null?'':' ('+grpF+')'}`;$('#s_updown').innerHTML=`Polling: ${polling}   <span class="${down?'c-down':''}" style="padding:0;border:0">Failed: ${down}</span>`;
+ const alld=hosts.filter(h=>status(h)==='down').length;document.title=(alld?`[${alld} DOWN] `:'')+'Blitzkrieg'}
+function spanq(){const d=$('#day').value;return d?`day=${d}`:`hours=${hours}`}
+let busy=false;
+async function load(){if(busy)return;busy=true;try{const st=await get('/api/state?since='+lastEv,15000);   // a hung request must not freeze polling
+hosts=st.hosts;if(sel&&!(sel=hosts.find(x=>x.id===sel.id)||null))select(null);render();$('#s_time').textContent='updated '+fmt(st.now);
+ for(const e of st.events){lastEv=Math.max(lastEv,e.ts);if(e.tray&&nOn('t_tray')&&'Notification' in window&&Notification.permission==='granted')new Notification((e.kind==='DOWN'?'DOWN: ':'UP: ')+e.host,{body:e.msg,tag:'bk-'+e.host,icon:'/logo-64.png',silent:true});if(e.sound&&nOn('t_sound')&&isBeeper())beep()}
+ if(st.events.length){const e=st.events.at(-1);$('#s_poll').innerHTML=`last event: <span class="${e.kind==='DOWN'?'c-down':'c-up'}" style="padding:0;border:0">${esc(e.msg)}</span>`;if(curTab==='events')refreshTab()}
+ if(window._ver&&window._ver!==st.version){location.reload();return}window._ver=st.version;
+ $('#s_ver').textContent='v'+st.version;me={user:st.user,role:st.role,auth:st.auth};$('#rg_auth').style.display=st.auth?'':'none';$('#whoami').textContent=st.user||'';$('#av').textContent=(st.user||'?')[0];$('#b_acct').title=st.user?`Signed in as ${st.user} (${st.role})`:'';
+ $('#reqbadge').textContent=st.pending||'';$('#setupbar').style.display=!st.auth&&!setupHidden()?'':'none';
+ $('#setup_btn').style.display=st.role==='admin'?'':'none';$('#setup_txt').textContent=st.role==='admin'?'Create the admin account so nobody else can change settings.':'Until someone at the Blitzkrieg PC creates the admin account, you can only look.';document.body.classList.toggle('viewer',st.role==='viewer');$('#b_pause').textContent=st.paused?'Start':'Stop';if(st.paused)$('#s_poll').textContent='STOPPED';else if($('#s_poll').textContent==='STOPPED')$('#s_poll').textContent='polling';$('#s_poll').className=st.paused?'c-down':'';
+ const stalled=st.tick_age>30;$('#healthbar').style.display=stalled||st.own_net_down?'':'none';
+ $('#healthbar').textContent=stalled?`MONITOR STALLED: no ping round for ${Math.round(st.tick_age)} s. ${st.monitor_error||''} Restart Blitzkrieg from the tray icon.`:st.own_net_down?'This PC lost its own network: host alarms are held until it is back. Check this PC\'s cable or Wi-Fi.':'';
+ if(stalled)document.title='[STALLED] Blitzkrieg';
+ const err=[st.outbox&&`${st.outbox} alert(s) waiting to be sent`,st.mail_error&&'mail: '+st.mail_error,st.tg_error&&'telegram: '+st.tg_error,!stalled&&st.monitor_error&&'monitor: '+st.monitor_error].filter(Boolean).join('  ');$('#s_mail').textContent=err;$('#s_mail').style.display=err?'':'none'}
+ catch(e){$('#s_time').textContent='server unreachable'}busy=false}
+let tabBusy=false,tabAgain=false;   // one tab request at a time; a click while one runs refreshes once more after it
+async function refreshTab(){if(tabBusy){tabAgain=true;return}tabBusy=true;try{await refreshTab_()}catch(e){}finally{tabBusy=false;if(tabAgain){tabAgain=false;refreshTab()}}}
+async function refreshTab_(){
+ if(curTab==='ping'){if(!sel){$('#pinglog tbody').innerHTML='<tr><td colspan="6" class="t c-mute">Select a host to see its ping log.</td></tr>';$('#tabinfo').textContent='';return}
+  const p=await get(`/api/pings?id=${sel.id}&${spanq()}&limit=1000`);$('#tabinfo').textContent=`${sel.name||sel.address} · newest ${p.length} (${$('#day').value||hours+'h'})`;
+  $('#pinglog tbody').innerHTML=p.map(r=>`<tr><td>${fmt(r[0])}</td><td class="t">${esc(sel.name)}</td><td>${esc(sel.address)}</td><td class="${r[1]?'c-up':'c-down'}">${r[1]?'reply':'request timed out'}</td><td class="r">${r[1]?ms(r[2]):''}</td><td class="r">${sel.size}</td></tr>`).join('')}
+ if(curTab==='alarm'){const a=await get('/api/alarms?'+($('#day').value?spanq():''));$('#tabinfo').textContent=`${a.length} alarms`;$('#alarmlog tbody').innerHTML=a.map(r=>`<tr><td class="t">${esc(r.name)}</td><td>${esc(r.address)}</td><td class="c-down">${fmt(r.started)}</td><td class="${r.cleared?'c-up':'c-down'}">${r.cleared?fmt(r.cleared):'still down'}</td><td class="r">${dur((r.cleared||Date.now()/1000)-r.started)}</td></tr>`).join('')||'<tr><td colspan="5" class="t c-mute">No alarms.</td></tr>'}
+ if(curTab==='stats')drawChart();
+ if(curTab==='events'){const L=await get('/api/log');$('#tabinfo').textContent=`${L.length} entries`;$('#evlog tbody').innerHTML=L.map(([t,m])=>`<tr class="${m.startsWith('Alarm')||m.startsWith('Failed')?'c-down':''}"><td>${fmt(t)}</td><td class="${m.startsWith('Alarm ON')?'c-down':m.startsWith('Alarm OFF')?'c-up':''}">${esc(m.split(':')[0])}</td><td class="t">${esc(m.includes(':')?m.slice(m.indexOf(':')+2):'')}</td></tr>`).join('')||'<tr><td colspan="3" class="t c-mute">No events yet.</td></tr>'}
+ if(curTab==='report'){$('#report').textContent=await (await fetch('/api/report')).text();$('#tabinfo').textContent='last 24h'}
+ if(curTab==='scan')$('#tabinfo').textContent=''}
+function setHours(h,b){hours=h;document.querySelectorAll('.range button').forEach(x=>x.classList.remove('on'));b.classList.add('on');refreshTab()}
+let chartSeq=0;
+async function drawChart(){const c=$('#chart');if(!c.clientWidth)return;const seq=++chartSeq,hid=sel&&sel.id;
+ if(!sel){c.width=c.width;$('#statsrows').innerHTML='<span class="c-mute">Select a host.</span>';$('#tabinfo').textContent='';return}
+ const[d,hr]=await Promise.all([get(`/api/series?id=${hid}&${spanq()}`),get(`/api/series?id=${hid}&${spanq()}&bucket=3600`)]);
+ if(seq!==chartSeq||!sel||sel.id!==hid||!c.clientWidth||!d||!d.points)return;   // a newer redraw started or the host changed while loading
+ c.width=c.clientWidth*devicePixelRatio;c.height=c.clientHeight*devicePixelRatio;const x=c.getContext('2d');x.scale(devicePixelRatio,devicePixelRatio);const W=c.clientWidth,H=c.clientHeight;
+ const p=d.points,S=d.summary;$('#tabinfo').textContent=`${sel.name||sel.address} · ${$('#day').value||hours+'h'} · RTT ms · ${d.bucket>1?d.bucket+'s buckets, avg line, min/max band':'per ping'}`;
+ const top=p.reduce((m,r)=>Math.max(m,r[5]||0),0),mx=[1,2,5,10,20,50,100,200,500,1000,2000,5000,10000,20000,60000].find(v=>v>=top*1.1)||top*1.1;   // low latency gets a low scale, not a flat line on a 10 ms axis
+ const L=44,R=8,T=8,B=18,pw=W-L-R,ph=H-T-B;const cs=getComputedStyle(document.documentElement),C=k=>cs.getPropertyValue('--'+k).trim();x.font='11px Consolas,monospace';x.fillStyle=C('chartaxis');x.strokeStyle=C('chartgrid');
+ for(let i=0;i<=4;i++){const y=T+ph*i/4;x.beginPath();x.moveTo(L,y);x.lineTo(W-R,y);x.stroke();x.textAlign='right';x.fillText(String(+(mx*(1-i/4)).toFixed(2)),L-6,y+4)}
+ const t0=p.length?p[0][0]:0,t1=p.length?p[p.length-1][0]+d.bucket:1,sx=t=>L+(t-t0)/Math.max(1,t1-t0)*pw,sy=v=>T+ph-v/mx*ph;
+ x.fillStyle=C('down');p.forEach(r=>{if(r[2])x.fillRect(sx(r[0]),T,Math.max(1.5,sx(r[0]+d.bucket)-sx(r[0])),r[2]>=r[1]?ph:4)});
+ if(d.bucket>1){x.fillStyle=C('chartfill');x.beginPath();let st=false;p.forEach(r=>{if(r[4]==null)return;const X=sx(r[0]);st?x.lineTo(X,sy(r[5])):x.moveTo(X,sy(r[5]));st=true});p.slice().reverse().forEach(r=>{if(r[4]!=null)x.lineTo(sx(r[0]),sy(r[4]))});x.closePath();x.fill()}
+ if(d.bucket<=1){const g=x.createLinearGradient(0,T,0,T+ph);g.addColorStop(0,C('chartfill'));g.addColorStop(1,'transparent');x.fillStyle=g;x.beginPath();let st=false,lx=L;p.forEach(r=>{if(r[3]==null)return;const X=sx(r[0]);if(!st){x.moveTo(X,T+ph);st=true}x.lineTo(X,sy(r[3]));lx=X});if(st){x.lineTo(lx,T+ph);x.closePath();x.fill()}}
+ x.strokeStyle=C('chartline');x.lineWidth=1.5;x.lineJoin='round';x.beginPath();let pen=false;p.forEach(r=>{if(r[3]==null){pen=false;return}const X=sx(r[0]),Y=sy(r[3]);pen?x.lineTo(X,Y):x.moveTo(X,Y);pen=true});x.stroke();
+ x.fillStyle=C('chartaxis');x.textAlign='left';x.fillText(p.length?fmt(t0).slice(11):'',L,H-5);x.textAlign='right';x.fillText(p.length?fmt(t1).slice(11):'',W-R,H-5);
+ const n=S.n||0,o=S.ok||0;
+ $('#statsrows').innerHTML=[['Host',esc(sel.address)],['Period',hours+'h'],['Sent',n],['Received',o],['Lost',n-o],['Loss',(n?100*(n-o)/n:0).toFixed(2)+'%'],['Min',ms(S.mn)+' ms'],['Avg',ms(S.avg)+' ms'],['Max',ms(S.mx)+' ms'],['Std dev',ms(d.stddev)+' ms'],['Jitter',ms(d.jitter)+' ms'],['Alarms',sel.down_since?'<span class=c-down>active</span>':'none']].map(([k,v])=>`<div><span>${k}</span><span>${v}</span></div>`).join('');
+ $('#hourly tbody').innerHTML=hr.points.slice().reverse().map(r=>`<tr><td>${fmt(r[0]).slice(0,13)}:00</td><td class="r">${r[1]}</td><td class="r ${r[2]?'c-down':''}">${r[2]}</td><td class="r">${ms(r[4])}</td><td class="r">${ms(r[3])}</td><td class="r">${ms(r[5])}</td></tr>`).join('')}
+function toggleN(b){b.classList.toggle('on');try{localStorage.setItem(b.id,b.classList.contains('on')?'1':'0')}catch(e){}}
+['t_sound','t_tray'].forEach(id=>{try{if(localStorage.getItem(id)==='0')$('#'+id).classList.remove('off','on')}catch(e){}});
+const nOn=id=>$('#'+id).classList.contains('on');
+const TAB=Math.random().toString(36).slice(2);function claimBeeper(){try{localStorage.setItem('beeper',TAB)}catch(e){}}
+function isBeeper(){try{return(localStorage.getItem('beeper')||TAB)===TAB}catch(e){return true}}
+claimBeeper();['focus','click','keydown'].forEach(ev=>window.addEventListener(ev,claimBeeper));
+window.addEventListener('beforeunload',()=>{try{if(localStorage.getItem('beeper')===TAB)localStorage.removeItem('beeper')}catch(e){}});
+function fillMenu(m,items){
+ for(const it of items){if(it.adm&&me.role!=='admin')continue;if(it==='-'){m.appendChild(document.createElement('hr'));continue}if(it.head){const b=document.createElement('b');b.textContent=it.head;m.appendChild(b);continue}
+  const d=document.createElement('div');d.innerHTML=`<span>${esc(it.label)}</span><span>${it.sub?'▸':(it.key||'')}</span>`;if(it.dis)d.className='dis';
+  if(it.sub){d.onmouseenter=()=>{m.querySelectorAll('.cm').forEach(x=>x.remove());const r=d.getBoundingClientRect();const sm=buildMenu(it.sub);m.appendChild(sm);const sr=sm.getBoundingClientRect();sm.style.left=(r.right+sr.width>innerWidth?r.left-sr.width:r.right)+'px';sm.style.top=Math.min(r.top-5,innerHeight-sr.height-4)+'px'};d.onclick=e=>e.stopPropagation()}
+  else{d.onmouseenter=()=>m.querySelectorAll('.cm').forEach(x=>x.remove());d.onclick=()=>{hideMenu();it.act()}}
+  m.appendChild(d)}
+ return m}
+function buildMenu(items){const m=document.createElement('div');m.className='cm';return fillMenu(m,items)}
+function menu(x,y,items){hideMenu();const m=buildMenu(items);m.id='cm';document.body.appendChild(m);const r=m.getBoundingClientRect();m.style.left=Math.min(x,innerWidth-r.width-4)+'px';m.style.top=Math.min(y,innerHeight-r.height-4)+'px'}
+function hideMenu(){const m=$('#cm');if(m)m.remove()}
+const copy=t=>navigator.clipboard&&navigator.clipboard.writeText(t);
+async function findName(h){const r=await post('/api/resolve',{id:h.id});if(r.error)return;alert(r.name?`${h.address} is "${r.name}" (found via ${r.src}).${r.all&&r.all.includes(';')?'\n\nAll answers: '+r.all:''}`:`No name found for ${r.ip||h.address}. It does not answer DNS, Bonjour or NetBIOS name requests.`);load()}
+const cpSetup=()=>{try{localStorage.cpingSetup=1}catch(e){}location.href='/cping-setup.bat';alert('Open the downloaded file (Blitzkrieg-continuous-ping-setup.bat) once on this PC. After that, Continuous ping opens a ping window here. The first time, the browser asks to open PowerShell: tick Always allow and click Open.')};
+async function contPing(h){const r=await post('/api/cping',{id:h.id});if(!r||r.window!==false){if(r&&r.error)alert(r.error);return}   // false: we're on another PC
+ let done=0;try{done=localStorage.cpingSetup}catch(e){}
+ if(!done){if(confirm('To open a ping window on this PC, it needs a one-time setup. Download the setup file now?'))cpSetup();return}
+ location.href='blitzping:'+h.address}
+function hostMenu(h){return[{head:h.name||h.found_name||h.address},{label:'Find name now',adm:1,act:()=>findName(h)},{label:'Open dashboard',act:()=>window.open('/dashboard','_blank')},'-',{label:'Edit…',key:'F2',act:()=>editHost(h)},{label:h.enabled?'Disable':'Enable',act:()=>toggleHost(h.id,!h.enabled)},{label:'Delete',key:'Del',act:()=>delHost(h)},'-',
+ {label:'Ping log',key:'3',act:()=>{select(h);tab('ping')}},{label:'Ping statistics',key:'4',act:()=>{select(h);tab('stats')}},{label:'Continuous ping',adm:1,act:()=>contPing(h)},...(/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)?[]:[{label:'Set up continuous ping on this PC',adm:1,act:cpSetup}]),{label:'Export CSV',act:()=>{select(h);location.href=`/api/export?id=${h.id}&${spanq()}`}},'-',
+ {label:'Move to group',sub:groupList(h)},'-',{label:'Copy address',act:()=>copy(h.address)},{label:'Copy name',act:()=>copy(h.name||h.address),dis:!h.name},{label:'Open http://'+h.address,act:()=>window.open('http://'+h.address,'_blank')},'-',
+ {label:'Add host to '+h.grp,key:'Ins',act:()=>{newHost();$('#f_grp').value=h.grp}}]}
+function groups(){return[...new Set(hosts.map(x=>x.grp))].sort()}
+async function moveHost(h,g){if(g&&g!==h.grp&&me.role!=='viewer'){await post('/api/hosts',{...h,grp:g});load()}}
+function groupList(h){return groups().map(g=>({label:g,dis:g===h.grp,act:()=>moveHost(h,g)})).concat(['-',{label:'New group…',act:()=>{const g=prompt('New group name:');if(g&&g.trim())moveHost(h,g.trim())}}])}
+function groupMenu(g){const n=hosts.filter(x=>x.grp===g);return[{head:g+' ('+n.length+')'},{label:'Add host to this group',key:'Ins',act:()=>{newHost();$('#f_grp').value=g}},{label:collapsed[g]?'Expand':'Collapse',act:()=>{collapsed[g]=!collapsed[g];render(true)}},{label:'Rename group…',adm:1,act:()=>renameGroup(g)},'-',
+ {label:'Enable all',act:async()=>{for(const h of n)if(!h.enabled)await post('/api/hosts',{...h,enabled:1});load()}},{label:'Disable all',act:async()=>{for(const h of n)if(h.enabled)await post('/api/hosts',{...h,enabled:0});load()}},'-',
+ {label:'Copy addresses',act:()=>copy(n.map(x=>x.address).join('\n'))}]}
+async function renameGroup(g){let n=prompt(`Rename group "${g}" to (an existing name merges the groups):`,g);if(n===null||!(n=n.trim())||n===g)return;
+ const r=await post('/api/groups/rename',{old:g,new:n});if(r.error)return alert(r.error);if(collapsed[g]){collapsed[n]=true;delete collapsed[g]}if(grpF===g)grpF=n;load()}
+function bgMenu(){return[{label:'Add host…',key:'Ins',act:()=>newHost()},{label:'Import CSV…',act:openImport},{label:'Scanner',key:'5',act:()=>tab('scan')},{label:'Refresh',key:'F5',act:()=>{load();refreshTab()}},'-',
+ {label:$('#b_pause').textContent==='Stop'?'Stop monitoring':'Start monitoring',act:togglePause},{label:document.documentElement.dataset.theme==='dark'?'Light theme':'Dark theme',act:()=>setTheme(document.documentElement.dataset.theme==='dark'?'light':'dark')},'-',
+ {label:'Expand all groups',act:()=>{collapsed={};render(true)}},{label:'Collapse all groups',act:()=>{hosts.forEach(h=>collapsed[h.grp]=true);render(true)}},'-',{label:'E-mail…',act:()=>openSettings('mail')},{label:'Settings…',act:()=>openSettings('general')},{label:'Users…',adm:1,act:openUsers},{label:'Updates…',adm:1,act:openUpdates}]}
+function rowMenu(tr,tbl){const txt=[...tr.children].map(td=>td.textContent.trim()).join('\t');return[{label:'Copy row',act:()=>copy(txt)},{label:'Copy table',act:()=>copy([...tbl.querySelectorAll('tr')].map(r=>[...r.children].map(c=>c.textContent.trim()).join('\t')).join('\n'))},'-',
+ {label:'Export CSV (selected host)',dis:!sel,act:()=>location.href=`/api/export?id=${sel.id}&${spanq()}`},{label:'Print',act:()=>window.print()}]}
+document.addEventListener('contextmenu',e=>{if(/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)||document.querySelector('.scrim.on'))return;
+ const row=e.target.closest('tr.row'),gh=e.target.closest('tr.ghead'),th=e.target.closest('.tree .h'),tg=e.target.closest('.tree .g[data-g]'),lr=e.target.closest('.bottom table tr');e.preventDefault();
+ if(row||th){const h=hosts.find(x=>x.id==(row||th).dataset.id);if(!h)return;select(h);return menu(e.clientX,e.clientY,hostMenu(h))}
+ if(gh)return menu(e.clientX,e.clientY,groupMenu(gh.dataset.g));if(tg)return menu(e.clientX,e.clientY,groupMenu(tg.dataset.g));
+ if(lr&&lr.parentElement.tagName==='TBODY')return menu(e.clientX,e.clientY,rowMenu(lr,lr.closest('table')));
+ if(e.target.closest('.work')||e.target.closest('.bottom')||e.target.closest('.statbar'))return menu(e.clientX,e.clientY,bgMenu())});
+document.addEventListener('mousedown',e=>{if(!e.target.closest('#cm'))hideMenu()});
+let dragId=null;
+document.addEventListener('dragstart',e=>{if(me.role==='viewer')return e.preventDefault();const el=e.target.closest&&e.target.closest('[draggable][data-id]');if(!el)return;dragId=+el.dataset.id;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',String(dragId));el.classList.add('dragging')});
+document.addEventListener('dragend',e=>{dragId=null;document.querySelectorAll('.dragging,.dropover').forEach(x=>x.classList.remove('dragging','dropover'))});
+function dropTarget(e){const el=e.target.closest&&(e.target.closest('.tree .g')||e.target.closest('tr.ghead')||e.target.closest('.tree .h')||e.target.closest('tr.row'));if(!el)return null;
+ const g=el.dataset.g!==undefined?el.dataset.g:(hosts.find(x=>x.id==el.dataset.id)||{}).grp;return g===undefined?null:{el:el.dataset.g!==undefined?el:null,g}}
+document.addEventListener('dragover',e=>{if(dragId==null)return;const t=dropTarget(e);if(!t)return;e.preventDefault();e.dataTransfer.dropEffect='move';document.querySelectorAll('.dropover').forEach(x=>x.classList.remove('dropover'));
+ (t.el||document.querySelector(`.tree .g[data-g="${CSS.escape(t.g)}"]`)||{classList:{add(){}}}).classList.add('dropover')});
+document.addEventListener('drop',e=>{if(dragId==null)return;const t=dropTarget(e);if(!t)return;e.preventDefault();const h=hosts.find(x=>x.id===dragId);if(h)moveHost(h,t.g)});window.addEventListener('blur',hideMenu);window.addEventListener('resize',hideMenu);
+async function togglePause(){if(me.role==='viewer')return;await post('/api/pause',{paused:$('#b_pause').textContent==='Stop'});load()}
+const FIELDS=['name','address','grp','interval','timeout','size','fails','fails_clear','ttl','enabled'],CHK=['alert_tray','alert_sound','alert_email','alert_telegram','alert_up'];
+function newHost(addr){if(me.role==='viewer')return;editing=null;$('#h_ttl').textContent='Add host';FIELDS.forEach(k=>$('#f_'+k).value={interval:5,timeout:1000,size:32,fails:3,fails_clear:1,ttl:128,grp:'Default',enabled:1}[k]??'');CHK.forEach(k=>$('#f_'+k).checked=k!=='alert_email');if(addr)$('#f_address').value=addr;$('#d_host').classList.add('on');$('#f_name').focus()}
+function editHost(h){if(!h||me.role==='viewer')return;editing=h.id;$('#h_ttl').textContent='Edit host: '+(h.name||h.address);FIELDS.forEach(k=>$('#f_'+k).value=h[k]);CHK.forEach(k=>$('#f_'+k).checked=!!h[k]);$('#d_host').classList.add('on')}
+async function saveHost(){const b={id:editing};FIELDS.forEach(k=>{const v=$('#f_'+k).value;b[k]=['name','address','grp'].includes(k)?v.trim():+v});CHK.forEach(k=>b[k]=$('#f_'+k).checked?1:0);if(!b.address)return alert('Address is required.');if(!b.grp)b.grp='Default';const r=await post('/api/hosts',b);if(r.error)return alert(r.error);closeDlg('d_host');load()}
+async function delHost(h){if(h&&me.role!=='viewer'&&confirm(`Delete ${h.name||h.address} and its history?`)){await post('/api/hosts/delete',{id:h.id});select(null);load()}}
+async function runScan(){const rng=$('#scanrange').value.trim();if(!rng)return;$('#scanmsg').textContent='scanning '+rng+' …';$('#scanres tbody').innerHTML='';try{const r=await get(`/api/scan?range=${encodeURIComponent(rng)}&timeout=${+$('#scantimeout').value||500}`);$('#scanmsg').textContent=`${r.length} hosts replied, ${r.filter(x=>!x.known).length} new`;$('#scanres tbody').innerHTML=r.map(x=>`<tr><td>${x.address}</td><td class="r">${ms(x.rtt)}</td><td class="t">${x.known?'<span class=c-mute>monitored</span>':`<button class="btn" style="min-width:0;padding:1px 10px" onclick="newHost('${x.address}')">Add</button>`}</td></tr>`).join('')}catch(e){$('#scanmsg').textContent='Invalid range. Use 192.168.1.1-254 or 10.0.0.0/24.'}}
+const S=['smtp_host','smtp_port','smtp_user','smtp_pass','mail_from','mail_to','report_hour','keep_days','tg_token','tg_chat','listen','canary','https'];let me={user:null,role:'admin',auth:false};
+const showMsg=(id,t,ok)=>{const e=$('#'+id);e.textContent=t||'';e.className=ok?'ok':'err'};
+function setupHidden(){try{return sessionStorage.getItem('setupLater')==='1'}catch(e){return false}}
+function hideSetup(){try{sessionStorage.setItem('setupLater','1')}catch(e){}$('#setupbar').style.display='none'}
+function openSetup(){['su_name','su_pw','su_pw2'].forEach(i=>$('#'+i).value='');showMsg('su_msg','');$('#d_setup').classList.add('on');$('#su_name').focus()}
+async function createAdmin(){const n=$('#su_name').value.trim(),p=$('#su_pw').value;if(p!==$('#su_pw2').value)return showMsg('su_msg','The two passwords do not match.');
+ const r=await post('/api/users',{name:n,password:p,role:'admin'});if(r.error)return showMsg('su_msg',r.error);await post('/api/login',{user:n,password:p});location.reload()}
+function acctMenu(b){const r=b.getBoundingClientRect();menu(r.left,r.bottom+2,[{head:`${me.user} · ${me.role}`},{label:'Change my password…',act:()=>openPw()},...(me.role==='admin'?[{label:'Users…',act:openUsers}]:[]),'-',{label:'Sign out',act:()=>post('/api/logout',{}).then(()=>location.reload())}])}
+let pwFor=null;
+function openAbout(){$('#ab_ver').textContent='Version '+(window._ver||'');$('#d_about').classList.add('on')}
+function openPw(user){pwFor=user||null;$('#pw_ttl').textContent=user?`Reset password for ${user}`:'Change my password';$('#pw_old').style.display=$('#pw_oldl').style.display=user?'none':'';
+ ['pw_old','pw_new','pw_new2'].forEach(i=>$('#'+i).value='');showMsg('pw_msg','');$('#d_pw').classList.add('on');(user?$('#pw_new'):$('#pw_old')).focus()}
+async function savePw(){const n=$('#pw_new').value;if(n!==$('#pw_new2').value)return showMsg('pw_msg','The two passwords do not match.');
+ const u=pwFor?(users.find(x=>x.name===pwFor)||{}):null;const r=pwFor?await post('/api/users',{name:pwFor,password:n,role:u.role}):await post('/api/password',{old:$('#pw_old').value,new:n});
+ if(r.error)return showMsg('pw_msg',r.error);showMsg('pw_msg',pwFor?`Done. ${pwFor} is signed out everywhere and uses the new password now.`:'Password changed. Your other devices are signed out.',true);setTimeout(()=>closeDlg('d_pw'),1600)}
+let users=[];
+async function openUsers(){if(me.role!=='admin')return;$('#d_users').classList.add('on');showMsg('u_msg','');await loadUsers()}
+async function loadUsers(){users=await get('/api/users');const req=users.filter(u=>u.role==='pending'),acc=users.filter(u=>u.role!=='pending');
+ $('#fs_req').style.display=req.length?'':'none';
+ $('#reqs tbody').innerHTML=req.map(u=>`<tr><td class="t"><b>${esc(u.name)}</b></td><td>${fmt(u.created)}</td><td class="t"><button class="btn pri" data-n="${esc(u.name)}" data-r="viewer" onclick="setRole(this)">Approve as viewer</button><button class="btn" data-n="${esc(u.name)}" data-r="admin" onclick="setRole(this)">as admin</button><button class="btn" data-n="${esc(u.name)}" onclick="removeUser(this,1)">Reject</button></td></tr>`).join('');
+ $('#users tbody').innerHTML=acc.map(u=>{const mine=u.name===me.user;return`<tr><td class="t">${esc(u.name)}${mine?' <span class="c-mute">(you)</span>':''}</td><td class="t"><select data-n="${esc(u.name)}" onchange="setRole(this)" ${mine?'disabled title="You cannot change your own role"':''} style="width:auto;padding:1px 4px"><option value="viewer" ${u.role==='viewer'?'selected':''}>Viewer</option><option value="admin" ${u.role==='admin'?'selected':''}>Admin</option></select></td><td>${fmt(u.created).slice(0,10)}</td><td class="t"><button class="btn" data-n="${esc(u.name)}" onclick="openPw(this.dataset.n)">Reset password</button><button class="btn" data-n="${esc(u.name)}" onclick="removeUser(this)" ${mine?'disabled':''}>Delete</button></td></tr>`}).join('')||'<tr><td colspan="4" class="t c-mute">No accounts yet.</td></tr>';load()}
+async function setRole(el){const n=el.dataset.n,r=el.dataset.r||el.value;const res=await post('/api/users',{name:n,role:r});showMsg('u_msg',res.error||`${n} is now ${r==='admin'?'an admin':'a viewer'}.`,!res.error);loadUsers()}
+async function removeUser(el,reject){const n=el.dataset.n;if(!reject&&!confirm(`Delete ${n}? They can no longer sign in.`))return;const r=await post('/api/users/delete',{name:n});showMsg('u_msg',r.error||(reject?`Request from ${n} rejected.`:`${n} deleted.`),!r.error);loadUsers()}
+async function addUser(){const n=$('#u_name').value.trim();const r=await post('/api/users',{name:n,password:$('#u_pass').value,role:$('#u_role').value});showMsg('u_msg',r.error||`${n} added. Tell them their user name and password.`,!r.error);if(!r.error){$('#u_name').value=$('#u_pass').value='';loadUsers()}}
+async function openUpdates(){if(me.role!=='admin')return;const st=await get('/api/update/status');$('#up_ver').textContent=`This PC (${st.host}) runs Blitzkrieg v${st.version}${st.frozen?'':' from source: self-update only works in Blitzkrieg.exe'}.`;
+ $('#up_src').value=st.source;$('#up_auto').checked=st.auto;$('#up_key').value=st.key_set?'***':'';$('#up_stat').textContent=st.result?(st.last_check?fmt(st.last_check).slice(11)+' ':'')+st.result:'';$('#up_tip').textContent=`On other PCs, set the update source to ${location.protocol}//${st.host}:${location.port||(location.protocol==='https:'?443:80)} to have them follow this one.`;
+ $('#up_file').value='';showMsg('up_msg','');$('#d_upd').classList.add('on')}
+async function saveUpdSrc(){const src=$('#up_src').value.trim();if(src&&!/^https?:\/\//.test(src))return $('#up_stat').textContent='Start it with https:// (or http://)';const k=$('#up_key').value;if(k&&k!=='***'&&k.length<16)return $('#up_stat').textContent='Use an update key of at least 16 characters.';
+ await post('/api/settings',{update_source:src,auto_update:$('#up_auto').checked?'1':'0',update_key:k});$('#up_stat').textContent='Saved.'}
+async function checkUpd(){await saveUpdSrc();$('#up_stat').textContent='Checking…';await post('/api/update/check',{});setTimeout(async()=>{const st=await get('/api/update/status');$('#up_stat').textContent=st.result},3000)}
+function uploadUpdate(){const f=$('#up_file').files[0];if(!f)return showMsg('up_msg','Choose the new Blitzkrieg.exe first.');if(!/\.exe$/i.test(f.name))return showMsg('up_msg','That is not an .exe file.');
+ const x=new XMLHttpRequest();x.open('POST','/api/update/upload');x.setRequestHeader('Content-Type','application/octet-stream');$('#up_btn').disabled=true;
+ x.upload.onprogress=e=>e.lengthComputable&&showMsg('up_msg',`Uploading ${Math.round(100*e.loaded/e.total)}%`,true);
+ x.onload=()=>{$('#up_btn').disabled=false;let j={};try{j=JSON.parse(x.responseText)}catch(e){}if(x.status===200)showMsg('up_msg','Installed. Blitzkrieg is restarting, this page reloads by itself.',true);else showMsg('up_msg',j.error||'Upload failed.')};
+ x.onerror=()=>{$('#up_btn').disabled=false;showMsg('up_msg','Upload failed.')};x.send(f)}
+function openImport(){if(me.role==='viewer')return;$('#imp_text').value='';$('#imp_msg').textContent='';$('#imp_file').value='';$('#d_imp').classList.add('on');$('#imp_text').focus()}
+async function runImport(){const t=$('#imp_text').value.trim();if(!t)return;$('#imp_msg').textContent='importing…';const r=await post('/api/import',{csv:t});if(r.error)return $('#imp_msg').textContent=r.error;$('#imp_msg').textContent=`${r.added} added, ${r.skipped} already monitored${r.bad.length?', bad rows: '+r.bad.join(', '):''}`;load();if(r.added&&!r.bad.length)setTimeout(()=>closeDlg('d_imp'),1200)}
+async function openSettings(sec){const s=await get('/api/settings');S.forEach(k=>$('#s_'+k).value=s[k]);const mail=sec==='mail',all=!sec;$('#fs_mail').style.display=$('#fs_tg').style.display=mail||all?'':'none';$('#fs_rep').style.display=$('#fs_net').style.display=!mail||all?'':'none';$('#b_testmail').style.display=$('#b_testtg').style.display=mail||all?'':'none';$('#s_ttl').textContent=mail?'Alerts: e-mail and Telegram':'Settings';$('#d_set').classList.add('on');if(mail)$('#s_smtp_host').focus()}
+async function saveSettings(close=true){const b={};S.forEach(k=>b[k]=$('#s_'+k).value);const r=await post('/api/settings',b);if(close&&!r.error)closeDlg('d_set')}
+let AC;function beep(){try{AC=AC||new AudioContext();AC.resume();const o=AC.createOscillator(),g=AC.createGain();o.connect(g);g.connect(AC.destination);o.frequency.value=880;g.gain.value=.15;o.start();o.stop(AC.currentTime+.3);o.onended=()=>AC.suspend();setTimeout(()=>AC.suspend(),450);if(navigator.mediaSession){navigator.mediaSession.metadata=null;navigator.mediaSession.playbackState='none'}}catch(e){}}
+document.querySelectorAll('.scrim').forEach(s=>s.addEventListener('mousedown',e=>{if(e.target===s)closeDlg(s.id)}));
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'){hideMenu();return document.querySelectorAll('.scrim.on').forEach(s=>closeDlg(s.id))}
+ if(document.querySelector('.scrim.on')||/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName))return;
+ if(e.key==='Delete'&&sel)delHost(sel);
+ if(e.key==='ArrowDown'||e.key==='ArrowUp'){const vis=[...document.querySelectorAll('tr.row[data-id]')].map(r=>hosts.find(h=>h.id==r.dataset.id)).filter(Boolean);if(vis.length){e.preventDefault();select(vis[(vis.indexOf(sel)+(e.key==='ArrowDown'?1:-1)+vis.length)%vis.length])}}
+ if(e.key==='Insert')newHost();if((e.key==='F2'||e.key==='Enter')&&sel)editHost(sel);
+ if(e.key==='F5'){e.preventDefault();load();refreshTab()}
+ if(/^[1-6]$/.test(e.key))tab(['events','alarm','ping','stats','scan','report'][+e.key-1])});
+$('#scanrange').addEventListener('keydown',e=>e.key==='Enter'&&runScan());
+document.addEventListener('click',()=>{if('Notification' in window&&Notification.permission==='default')Notification.requestPermission()},{once:true});
+get('/api/state?since=0').then(st=>{lastEv=st.events.length?st.events.at(-1).ts:st.now;load().then(refreshTab)});
+setInterval(load,2000);setInterval(()=>{if(document.hidden||tabBusy)return;if(curTab==='ping'||curTab==='alarm'||curTab==='events'||(curTab==='stats'&&hours<=6))refreshTab()},5000);
+window.addEventListener('resize',()=>curTab==='stats'&&drawChart());
+const SPL={tree:['#treewrap','width',1,160,()=>innerWidth*.6],bottom:['.bottom','height',-1,120,()=>innerHeight-180],stats:['#statsbox','width',-1,140,()=>innerWidth*.6],chart:['.chartbox','height',1,80,()=>innerHeight*.7]};
+function setSize(k,v,save){const[s,p,,lo,hi]=SPL[k],e=$(s);e.style[p]=v==null?'':Math.round(Math.max(lo,Math.min(hi(),v)))+'px';if(save)try{v==null?localStorage.removeItem('size_'+k):localStorage.setItem('size_'+k,parseInt(e.style[p]))}catch(x){}}
+for(const k in SPL){let v=null;try{v=localStorage.getItem('size_'+k)}catch(x){}if(v)setSize(k,+v)}
+document.addEventListener('pointerdown',e=>{const sp=e.target.closest&&e.target.closest('.split');if(!sp||e.button)return;e.preventDefault();const k=sp.dataset.s,[s,p,dir]=SPL[k],w=p==='width',a0=w?e.clientX:e.clientY,s0=$(s).getBoundingClientRect()[p];
+ sp.classList.add('on');sp.setPointerCapture(e.pointerId);sp.onpointermove=ev=>setSize(k,s0+dir*((w?ev.clientX:ev.clientY)-a0));
+ sp.onpointerup=sp.onpointercancel=()=>{sp.onpointermove=sp.onpointerup=sp.onpointercancel=null;sp.classList.remove('on');setSize(k,$(s).getBoundingClientRect()[p],1);if(curTab==='stats')drawChart()}});
+document.addEventListener('dblclick',e=>{const sp=e.target.closest&&e.target.closest('.split');if(sp){setSize(sp.dataset.s,null,1);if(curTab==='stats')drawChart()}});
+</script></body></html>

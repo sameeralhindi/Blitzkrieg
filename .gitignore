@@ -1,0 +1,15 @@
+# build output
+build/
+dist/
+*.spec
+*.log
+__pycache__/
+# runtime data
+*.db
+*.db-shm
+*.db-wal
+_to_delete/
+*.zip
+*.crt
+*.key
+.blitzkrieg-key

@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Blitzkrieg: events</title>
+<link rel="icon" href="/favicon.ico?v=2">
+<style>
+:root{--bg:#eef1f5;--pane:#fff;--line:#c9d2dd;--line2:#e3e8ee;--fg:#17202b;--mute:#5f6b7a;--acc:#1a8cff;--bar:#1c3f6e;--bar2:#2a5a96;
+ --zebra:#f4f7fb;--hover:#e6f0fb;--DOWN:#d8342b;--UP:#2f9e4a;--CLOSED:#8a94a3;--INFO:#dfe4ea;--INFOfg:#33404f;--hl:#fff4c2;--mono:Consolas,"Cascadia Mono",ui-monospace,monospace}
+:root[data-theme=dark]{--bg:#0e1420;--pane:#121a27;--line:#2b3a50;--line2:#1d2838;--fg:#dde5f0;--mute:#8d9bb0;--bar:#0b2140;--bar2:#16365f;--zebra:#141e2d;--hover:#1a2840;--INFO:#25324a;--INFOfg:#c9d3e0;--hl:#3a3313}
+*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:12.5px/1.35 "Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;font-variant-numeric:tabular-nums}
+.top{display:flex;align-items:center;gap:12px;padding:8px 14px;color:#fff;background:linear-gradient(180deg,var(--bar2),var(--bar))}
+.top img{width:34px;height:34px}.top .t{font-weight:700;font-size:17px;letter-spacing:.06em}.top .t small{display:block;font-weight:400;font-size:11px;letter-spacing:0;opacity:.8}
+.top .sp{flex:1}.top a{color:#cfe3ff}.top .who{font-size:12px}
+.tabs{display:flex;gap:2px;padding:6px 10px 0;background:var(--bg);border-bottom:1px solid var(--line)}
+.tabs button{font:inherit;padding:5px 16px;border:1px solid var(--line);border-bottom:0;border-radius:4px 4px 0 0;background:var(--line2);color:var(--fg);cursor:pointer}
+.tabs button.on{background:var(--pane);font-weight:600;position:relative;top:1px}
+.tabs .sp{flex:1}.tabs .clock{align-self:center;font:600 13px var(--mono);color:var(--mute);padding-right:4px}
+.tools{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:7px 10px;background:var(--pane);border-bottom:1px solid var(--line)}
+.tools label{font-weight:600}.tools .sp{flex:1}
+.tools select,.tools input{font:inherit;padding:3px 6px;border:1px solid var(--line);border-radius:3px;background:var(--pane);color:var(--fg)}
+.tools button{font:inherit;padding:3px 10px;border:1px solid var(--line);border-radius:3px;background:linear-gradient(180deg,var(--pane),var(--line2));color:var(--fg);cursor:pointer}
+.tools button:hover{border-color:var(--acc)}.tools button.on{background:#ffe9a8;border-color:#e0b840;color:#3a2a00}
+.grid{flex:1;overflow:auto;background:var(--pane)}
+table{border-collapse:collapse;width:100%}
+th{position:sticky;top:0;z-index:1;text-align:left;padding:5px 8px;color:#fff;font-weight:600;background:linear-gradient(180deg,var(--bar2),var(--bar));border-right:1px solid #ffffff30;white-space:nowrap;cursor:pointer;user-select:none}
+th.nosort{cursor:default}
+td{padding:4px 8px;border-bottom:1px solid var(--line2);border-right:1px solid var(--line2);white-space:nowrap}
+td.msg{white-space:normal;min-width:260px}
+td.m{font-family:var(--mono)}
+tbody tr:nth-child(even) td{background:var(--zebra)}
+tbody tr:hover td{background:var(--hover)}
+td.lvl{font-weight:600;text-align:center;width:84px}
+.hlon td.lvl.DOWN{background:var(--DOWN)!important;color:#fff}.hlon td.lvl.UP{background:var(--UP)!important;color:#fff}
+.hlon td.lvl.CLOSED{background:var(--CLOSED)!important;color:#fff}.hlon td.lvl.INFO{background:var(--INFO)!important;color:var(--INFOfg)}
+.hlon tr.isdown td:not(.lvl){background:#fde8e6}:root[data-theme=dark] .hlon tr.isdown td:not(.lvl){background:#2a1518}
+tr.new td{animation:flash 2.5s ease-out}@keyframes flash{from{background:var(--hl)}}
+.found{color:var(--mute);font-style:italic}
+.empty{color:var(--mute);padding:14px}
+.pager{display:flex;align-items:center;gap:6px;padding:5px 10px;background:var(--line2);border-top:1px solid var(--line)}
+.pager button{font:inherit;padding:2px 10px;border:1px solid var(--line);border-radius:10px;background:var(--pane);color:var(--fg);cursor:pointer}
+.pager button:disabled{opacity:.45;cursor:default}.pager input{width:44px;text-align:center;font:inherit;border:1px solid var(--line);border-radius:3px;background:var(--pane);color:var(--fg)}
+.pager .sp{flex:1}
+.status{display:flex;gap:16px;padding:4px 10px;border-top:1px solid var(--line);background:var(--bg);font-size:12px}
+td.r{text-align:right}td.bad{color:var(--DOWN);font-weight:600}.status a{color:var(--acc)}
+.status .ok{color:var(--UP)}.status .bad{color:var(--DOWN);font-weight:600}.status .sp{flex:1}
+@media(max-width:700px){.top .t small,.tools label{display:none}td.msg{min-width:160px}}
+</style>
+<script>try{if(localStorage.getItem('theme')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}</script>
+</head><body>
+<div class="top"><img src="/logo.png?v=2" alt=""><div class="t">BLITZKRIEG EVENTS<small>what went down, what came back, and everything else, to the second</small></div><span class="sp"></span><span class="who" id="tz"></span><a href="/">Open Blitzkrieg</a></div>
+<div class="tabs"><button class="on" data-v="events">Events</button><button data-v="disr" title="Hosts ranked by lost pings (packet drops)">Disruptions</button><button data-v="down">Down now <span id="downcount"></span></button><span class="sp"></span><span class="clock" id="clock"></span></div>
+<div class="tools">
+ <label for="kind" id="kindl">Filter:</label>
+ <select id="kind"><option value="alarms">Down and up events</option><option value="all">All events and activity</option><option value="down">Down only</option><option value="up">Up only</option><option value="activity">Activity only</option></select>
+ <select id="range"><option value="1">Last hour</option><option value="6">Last 6 hours</option><option value="today" selected>Today</option><option value="24">Last 24 hours</option><option value="168">Last 7 days</option><option value="720">Last 30 days</option><option value="day">Pick a day…</option></select>
+ <input type="date" id="day" style="display:none">
+ <select id="grp"><option value="">All groups</option></select>
+ <span id="topw" style="display:none"><label for="top">Top</label> <select id="top"><option>10</option><option selected>20</option><option>50</option><option>100</option><option value="c">Custom…</option></select> <input type="number" id="topn" min="1" max="500" value="20" style="width:64px;display:none" title="1-500"> <span id="dinfo" style="color:var(--mute)"></span></span>
+ <span class="sp"></span>
+ <button id="refresh">Refresh</button>
+ <button id="hl" class="on">Toggle highlighting</button>
+ <button id="csv">Export to CSV</button>
+ <input type="search" id="q" placeholder="Find name or IP" style="width:160px">
+ <button id="pause">Pause</button><button id="resume" class="on">Resume</button>
+</div>
+<div class="grid hlon" id="gridwrap">
+ <table><thead id="thead"></thead><tbody id="rows"></tbody></table>
+</div>
+<div class="pager" id="pager"><button id="first">|&lt;</button><button id="prev">&lt; Prev</button><input id="page" value="1"><span id="pages"></span><button id="next">Next &gt;</button><button id="last">&gt;|</button><span class="sp"></span><span id="count"></span></div>
+<div class="status"><span id="st">Loading…</span><span class="sp"></span><span id="mon"></span><span>Created by Sameer Alhindi · <a href="/terms" target="_blank">Terms</a></span></div>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const D=t=>{const d=new Date(t*1000);return`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`},T=t=>{const d=new Date(t*1000);return`${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`};
+const dur=s=>{s=Math.max(0,Math.round(s));const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60),x=s%60;return d?`${d}d ${h}h ${pad(m)}m`:h?`${h}h ${pad(m)}m ${pad(x)}s`:m?`${m}m ${pad(x)}s`:`${x}s`};
+const off=-new Date().getTimezoneOffset();$('#tz').textContent=`Local time, UTC${off>=0?'+':'-'}${pad(Math.floor(Math.abs(off)/60))}:${pad(Math.abs(off)%60)}`;
+const PER=50;let busy=false,again=false,disr=null,disrKey='',disrAt=0,view='events',rows=[],down=[],page=1,paused=false,seen=new Set(),first=true,skew=0,sortKey='ts',sortDir=-1;
+const LBL={DOWN:'Down',UP:'Up',CLOSED:'Closed',INFO:'Activity'};
+const today=()=>{const d=new Date();return`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`};
+function params(){const p=new URLSearchParams(),r=$('#range').value;if(r==='today')p.set('day',today());else if(r==='day'&&$('#day').value)p.set('day',$('#day').value);else p.set('hours',r==='day'?'24':r);
+ p.set('kind',$('#kind').value);if($('#grp').value)p.set('grp',$('#grp').value);if($('#q').value.trim())p.set('q',$('#q').value.trim());p.set('limit','2000');return p}
+async function get(u){const r=await fetch(u,{cache:'no-store'});if(r.status===401){location.reload();throw new Error('login')}return r.json()}
+const name=r=>r.name?(r.given||!r.found_src?esc(r.name):`<span class="found" title="Found automatically via ${esc(r.found_src)}">${esc(r.name)}</span>`):'';
+const topN=()=>{if($('#top').value!=='c')return +$('#top').value;const i=$('#topn'),n=parseInt(i.value),v=Math.min(500,Math.max(1,isNaN(n)?20:n));if(i.value!==String(v))i.value=v;return v};
+function dparams(){const p=params();['kind','limit','q'].forEach(k=>p.delete(k));p.set('top',topN());return p}
+function head(){if(view==='disr'){$('#thead').innerHTML='<tr>'+['#','Host name','IP address','Group','Sent','Lost','Loss %','Outages','Longest outage','Last drop'].map(l=>`<th class="nosort">${l}</th>`).join('')+'</tr>';return}
+ const cols=view==='events'?[['ts','Date'],['ts','Time'],['kind','Event'],['name','Host name'],['ip','IP address'],['grp','Group'],['detail','Message']]:[['name','Host name'],['ip','IP address'],['grp','Group'],['since','Down since (date)'],['since','Down since (time)'],['since','Down for']];
+ $('#thead').innerHTML='<tr>'+cols.map(([k,l])=>`<th data-k="${k}">${l}${sortKey===k&&view==='events'?(sortDir<0?' ▾':' ▴'):''}</th>`).join('')+'</tr>'}
+function render(){head();const g=$('#rows'),dv=view==='disr';['#kindl','#kind','#hl','#csv','#q'].forEach(s=>$(s).style.display=dv?'none':'');$('#topw').style.display=dv?'':'none';$('#topn').style.display=$('#top').value==='c'?'':'none';
+ if(dv){$('#pager').style.display='none';const L=disr?disr.hosts:[];$('#dinfo').textContent=disr?`${L.length} of ${disr.total} hosts with drops`:'';
+  g.innerHTML=!disr?'<tr><td colspan="10" class="empty">Loading…</td></tr>':L.length?L.map((r,i)=>`<tr><td class="m r">${i+1}</td><td>${name(r)}</td><td class="m">${esc(r.ip||r.address)}</td><td>${esc(r.grp)}</td><td class="m r">${r.sent}</td><td class="m r bad">${r.lost}</td><td class="m r">${(100*r.lost/r.sent).toFixed(2)}%</td><td class="m r">${r.outages}</td><td class="m r">${r.longest==null?'':dur(r.longest)}</td><td class="m">${r.last_drop?D(r.last_drop)+' '+T(r.last_drop):''}</td></tr>`).join(''):'<tr><td colspan="10" class="empty">No packet drops in this period.</td></tr>';return}
+ if(view==='down'){const now=Date.now()/1000+skew;$('#pager').style.display='none';
+  g.innerHTML=down.length?down.map(r=>`<tr class="isdown"><td>${name(r)}</td><td class="m">${esc(r.ip||r.address)}</td><td>${esc(r.grp)}</td><td class="m">${D(r.since)}</td><td class="m">${T(r.since)}</td><td class="m">${dur(now-r.since)}</td></tr>`).join(''):'<tr><td colspan="6" class="empty">Nothing is down right now.</td></tr>';return}
+ $('#pager').style.display='';const s=rows.slice().sort((a,b)=>{const x=a[sortKey]??'',y=b[sortKey]??'';return(x<y?-1:x>y?1:0)*sortDir||(b.ts-a.ts)});
+ const pages=Math.max(1,Math.ceil(s.length/PER));page=Math.min(Math.max(1,page),pages);const part=s.slice((page-1)*PER,page*PER);
+ g.innerHTML=part.length?part.map(r=>{const nw=!first&&!seen.has(r.k);return`<tr class="${nw?'new':''}"><td class="m">${D(r.ts)}</td><td class="m">${T(r.ts)}</td><td class="lvl ${esc(r.kind)}">${LBL[r.kind]||esc(r.kind)}</td><td>${name(r)}</td><td class="m">${esc(r.ip||'')}</td><td>${esc(r.grp||'')}</td><td class="msg">${esc(r.detail||'')}</td></tr>`}).join(''):'<tr><td colspan="7" class="empty">No events in this period.</td></tr>';
+ rows.forEach(r=>seen.add(r.k));first=false;
+ $('#page').value=page;$('#pages').textContent=`of ${pages}`;$('#first').disabled=$('#prev').disabled=page<=1;$('#next').disabled=$('#last').disabled=page>=pages;
+ $('#count').textContent=s.length?`Events ${(page-1)*PER+1}-${(page-1)*PER+part.length} of ${s.length}${s.length>=2000?'+':''}`:'Events 0'}
+async function load(){if(busy){again=true;return}busy=true;again=false;try{const dq=dparams().toString(),wantD=view==='disr'&&(dq!==disrKey||Date.now()-disrAt>((+$('#range').value||24)<=6?4000:60000));
+ const [d,r,x]=await Promise.all([get('/api/dashboard'),get('/api/history?'+params()),wantD?get('/api/disruptions?'+dq):null]);skew=d.now-Date.now()/1000;down=d.down;rows=r;if(x&&x.hosts){disr=x;disrKey=dq;disrAt=Date.now()}
+ $('#downcount').textContent=down.length?`(${down.length})`:'';
+ const g=$('#grp'),cur=g.value,opts=['<option value="">All groups</option>',...d.groups.map(x=>`<option ${x===cur?'selected':''}>${esc(x)}</option>`)].join('');if(g.innerHTML!==opts)g.innerHTML=opts;
+ const mon=$('#mon');if(d.stalled){mon.textContent='MONITOR STALLED';mon.className='bad'}else if(d.own_net_down){mon.textContent='This PC lost its network';mon.className='bad'}else if(d.paused){mon.textContent='Monitoring stopped';mon.className='bad'}else{mon.textContent=`Monitoring ${d.hosts} hosts · ${d.up} up · ${down.length} down · ${d.down_today} went down today`;mon.className=''}
+ render();$('#st').innerHTML=`<span class="ok">✔</span> ${view==='disr'?'Disruptions':'Events'} loaded ${T(Date.now()/1000)}${paused?' · paused':''}`}catch(e){if(e.message!=='login'){$('#st').innerHTML='<span class="bad">Cannot reach Blitzkrieg</span>'}}finally{busy=false;if(again)load()}}
+function reset(){page=1;seen=new Set();first=true;load()}
+document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button[data-v]');if(!b)return;view=b.dataset.v;document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));render();if(view==='disr')load()});
+['#top','#topn'].forEach(s=>$(s).addEventListener('change',()=>{render();load()}));
+$('#thead').addEventListener('click',e=>{const th=e.target.closest('th');if(!th||view!=='events')return;const k=th.dataset.k;sortDir=sortKey===k?-sortDir:(k==='ts'?-1:1);sortKey=k;render()});
+['#kind','#grp'].forEach(s=>$(s).addEventListener('change',reset));
+$('#range').addEventListener('change',()=>{$('#day').style.display=$('#range').value==='day'?'':'none';reset()});$('#day').addEventListener('change',reset);
+let qt;$('#q').addEventListener('input',()=>{clearTimeout(qt);qt=setTimeout(reset,300)});
+$('#refresh').onclick=()=>{disrAt=0;load()};$('#hl').onclick=()=>{$('#hl').classList.toggle('on');$('#gridwrap').classList.toggle('hlon')};
+$('#csv').onclick=()=>location.href='/api/history.csv?'+params();
+$('#pause').onclick=()=>{paused=true;$('#pause').classList.add('on');$('#resume').classList.remove('on');load()};
+$('#resume').onclick=()=>{paused=false;$('#resume').classList.add('on');$('#pause').classList.remove('on');load()};
+$('#first').onclick=()=>{page=1;render()};$('#prev').onclick=()=>{page--;render()};$('#next').onclick=()=>{page++;render()};$('#last').onclick=()=>{page=1e9;render()};
+$('#page').onchange=()=>{page=parseInt($('#page').value)||1;render()};
+setInterval(()=>{$('#clock').textContent=`${D(Date.now()/1000+skew)} ${T(Date.now()/1000+skew)}`;if(view==='down')render()},1000);
+setInterval(()=>{if(!paused&&!busy)load()},5000);load();   // a slow answer is not stacked or queued
+</script>
+</body></html>
