@@ -1,6 +1,6 @@
 # Blitzkrieg
 
-![Blitzkrieg](logo-full.png)
+<p align="center"><img src="logo-readme.png" alt="Blitzkrieg" width="420"></p>
 
 Continuous ping monitor for the network team. Same job as Ping Assist Pro: a host list in groups, IP range scanner, per-host ping settings, popup/sound/email alarms, alarm log, ping log, statistics with graph, daily email report. One Python file, no install, free and open source (MIT License). Anyone on the LAN can open it in a browser.
 
