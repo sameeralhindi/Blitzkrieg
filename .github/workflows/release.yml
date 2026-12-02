@@ -1,0 +1,57 @@
+# Builds the Windows app from this repository when a version tag (v*) is pushed,
+# runs the tests, and publishes the zip with a checksum and a signed build attestation.
+name: release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install build tools
+        run: python -m pip install pyinstaller pystray pillow cryptography
+      - name: Test
+        run: python test_server.py
+      - name: Build
+        run: >
+          python -m PyInstaller --noconfirm --onefile --noconsole --name Blitzkrieg --icon favicon.ico
+          --exclude-module numpy --exclude-module PIL._avif --exclude-module PIL.AvifImagePlugin
+          --add-data "index.html;." --add-data "dashboard.html;." --add-data "logo.png;." --add-data "logo-64.png;."
+          --add-data "logo-full.png;." --add-data "favicon.ico;." launcher.py
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory pkg | Out-Null
+          Copy-Item dist\Blitzkrieg.exe, install-startup.bat, uninstall-startup.bat, README.md, LICENSE, SECURITY.md pkg
+          Compress-Archive pkg\* Blitzkrieg-windows.zip
+          $h = (Get-FileHash Blitzkrieg-windows.zip -Algorithm SHA256).Hash.ToLower()
+          "$h  Blitzkrieg-windows.zip" | Out-File -Encoding ascii Blitzkrieg-windows.zip.sha256
+          "HASH=$h" >> $env:GITHUB_ENV
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: Blitzkrieg-windows.zip
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $notes = @"
+          Download **Blitzkrieg-windows.zip**, unzip it somewhere permanent and double-click ``install-startup.bat``.
+
+          Built by GitHub Actions from commit ${{ github.sha }}. SHA-256: ``$env:HASH``
+
+          Check it: ``Get-FileHash .\Blitzkrieg-windows.zip`` or ``gh attestation verify Blitzkrieg-windows.zip --repo ${{ github.repository }}``
+
+          Windows may show a SmartScreen warning until the app is code-signed: click More info, then Run anyway.
+          "@
+          gh release create "${{ github.ref_name }}" Blitzkrieg-windows.zip Blitzkrieg-windows.zip.sha256 --title "Blitzkrieg ${{ github.ref_name }}" --notes $notes
