@@ -1560,6 +1560,21 @@ class H(BaseHTTPRequestHandler):
                 return self.send([dict(r) for r in c.execute("SELECT name,role,created FROM users ORDER BY name")])
             if u.path == "/api/log":
                 return self.send([list(r) for r in c.execute("SELECT ts,msg FROM log ORDER BY ts DESC LIMIT 500")])
+            if u.path == "/api/heatmap":      # ?id=&days=7|30&tz=minutes west of UTC (JS getTimezoneOffset); cells [day, hour, sent, lost, avg rtt]
+                if q.get("days", "7") not in ("7", "30"):
+                    return self.send({"error": "days must be 7 or 30"}, 400)
+                try:
+                    hid, off = int(q.get("id", "")), int(q.get("tz", "0")) * 60
+                except ValueError:
+                    return self.send({"error": "bad id or tz"}, 400)
+                if abs(off) > 14 * 3600:
+                    return self.send({"error": "bad tz"}, 400)
+                n, now = int(q.get("days", "7")), time.time()
+                start = (int((now - off) // 86400) - (n - 1)) * 86400 + off      # first local midnight; one fixed offset, so a DST change shifts one day by an hour
+                rows = c.execute("""SELECT CAST((ts-?)/3600 AS INT) h,COUNT(*),COUNT(*)-SUM(ok),AVG(rtt) FROM pings
+                    WHERE host_id=? AND ts>=? AND ts<=? GROUP BY 1""", (off, hid, start, now)).fetchall()
+                d0 = (start - off) // 86400
+                return self.send(dict(days=n, start=start, cells=[[r[0] // 24 - d0, r[0] % 24, r[1], r[2], r[3]] for r in rows]))
             since, until = span(q)
             if u.path == "/api/pings":        # raw rows, newest first, for the log
                 return self.send([list(r) for r in c.execute(

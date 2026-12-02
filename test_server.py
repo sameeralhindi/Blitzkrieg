@@ -359,6 +359,21 @@ with _sq.connect(server.DB) as db:   # std dev must match a plain two-pass calcu
 import statistics as _st
 D = json.loads(call(f"/api/series?id={a}&hours=1", cookie=viewer).read())
 assert abs(D["stddev"] - _st.pstdev(xs)) < 1e-6, (D["stddev"], _st.pstdev(xs))
+# heatmap: SQL aggregation by local day/hour (client tz offset), bounds
+_tz = 180                                   # minutes west of UTC (UTC-3), so local = UTC - 3 h
+_loc = int((time.time() - _tz * 60) // 86400) * 86400 + _tz * 60 + 10 * 3600     # today 10:00 local, as a UTC timestamp
+_hm_host = a
+with _sq.connect(server.DB) as db:
+    db.execute("DELETE FROM pings WHERE host_id=?", (_hm_host,))
+    db.executemany("INSERT INTO pings(host_id,ts,ok,rtt) VALUES(?,?,?,?)", [(_hm_host, _loc - 86400 + 60, 1, 10.0), (_hm_host, _loc - 86400 + 120, 1, 30.0),
+        (_hm_host, _loc - 86400 + 180, 0, None), (_hm_host, _loc - 8 * 86400, 1, 99.0)])      # last: older than 7 days
+H = json.loads(call(f"/api/heatmap?id={_hm_host}&days=7&tz={_tz}", cookie=viewer).read())
+assert H["days"] == 7 and H["cells"] == [[5, 10, 3, 1, 20.0]], H            # yesterday = row 5 of 0..6, hour 10, 3 sent, 1 lost, avg of replies
+H30 = json.loads(call(f"/api/heatmap?id={_hm_host}&days=30&tz={_tz}", cookie=viewer).read())
+assert sorted(c[0] for c in H30["cells"]) == [21, 28] and H30["start"] == H["start"] - 23 * 86400, H30
+for _bad in ("days=8", "days=7&tz=99999", "days=7&tz=x", "days=7&id=x"):
+    call(f"/api/heatmap?{_bad}" if "id=" in _bad else f"/api/heatmap?id={_hm_host}&{_bad}", cookie=viewer, expect=400)
+call(f"/api/heatmap?id={_hm_host}&days=7", expect=401)           # no session
 call("/api/groups/rename", dict(old="Old", new="New"), cookie=viewer, expect=403)
 for bad in ("", "   ", "x" * 65):
     call("/api/groups/rename", dict(old="Old", new=bad), cookie=admin, expect=400)

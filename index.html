@@ -112,7 +112,7 @@ body.viewer .adm{display:none!important}body.viewer .tree input,body.viewer .hc 
   <div class="bottom">
    <div class="tabs">
     <button class="on" data-t="events" onclick="tab('events')">Activity</button><button data-t="alarm" onclick="tab('alarm')">Alarm log</button><button data-t="ping" onclick="tab('ping')">Ping log</button><button data-t="stats" onclick="tab('stats')">Ping statistics</button><button data-t="scan" onclick="tab('scan')">Scan</button><button data-t="report" onclick="tab('report')">Report</button>
-    <span class="sp"></span><span class="info" id="tabinfo"></span><input type="date" id="day" style="width:auto;padding:0 4px;margin-right:6px;font-family:var(--mono)" title="Show one day instead of a range" onchange="refreshTab()"><span class="range" id="range"><button class="on" onclick="setHours(1,this)">1h</button><button onclick="setHours(6,this)">6h</button><button onclick="setHours(24,this)">24h</button><button onclick="setHours(168,this)">7d</button></span>
+    <span class="sp"></span><span class="info" id="tabinfo"></span><input type="date" id="day" style="width:auto;padding:0 4px;margin-right:6px;font-family:var(--mono)" title="Show one day instead of a range" onchange="refreshTab()"><span class="range" id="range"><button class="on" onclick="setHours(1,this)">1h</button><button onclick="setHours(6,this)">6h</button><button onclick="setHours(24,this)">24h</button><button onclick="setHours(168,this)">7d</button></span><span class="range"><button id="b_hm" title="Average RTT by day and hour of day" onclick="setHeat(!heat)">Heatmap</button><select id="hmd" style="display:none;padding:0 2px" onchange="hmDays=+this.value;drawChart()"><option value="7">7 days<option value="30">30 days</select></span>
    </div>
    <div class="pane" id="p_ping"><table id="pinglog"><thead><tr><th style="width:170px">Time</th><th>Host</th><th>Address</th><th>Result</th><th class="r">RTT</th><th class="r">Bytes</th></tr></thead><tbody></tbody></table></div>
    <div class="pane" id="p_alarm"><table id="alarmlog"><thead><tr><th>Host</th><th>Address</th><th>Down at</th><th>Up at</th><th class="r">Duration</th></tr></thead><tbody></tbody></table></div>
@@ -291,10 +291,36 @@ async function refreshTab_(){
  if(curTab==='events'){const L=await get('/api/log');$('#tabinfo').textContent=`${L.length} entries`;$('#evlog tbody').innerHTML=L.map(([t,m])=>`<tr class="${m.startsWith('Alarm')||m.startsWith('Failed')?'c-down':''}"><td>${fmt(t)}</td><td class="${m.startsWith('Alarm ON')?'c-down':m.startsWith('Alarm OFF')?'c-up':''}">${esc(m.split(':')[0])}</td><td class="t">${esc(m.includes(':')?m.slice(m.indexOf(':')+2):'')}</td></tr>`).join('')||'<tr><td colspan="3" class="t c-mute">No events yet.</td></tr>'}
  if(curTab==='report'){$('#report').textContent=await (await fetch('/api/report')).text();$('#tabinfo').textContent='last 24h'}
  if(curTab==='scan')$('#tabinfo').textContent=''}
-function setHours(h,b){hours=h;document.querySelectorAll('.range button').forEach(x=>x.classList.remove('on'));b.classList.add('on');refreshTab()}
+function setHours(h,b){hours=h;document.querySelectorAll('#range button').forEach(x=>x.classList.remove('on'));b.classList.add('on');if(heat)return setHeat(0);refreshTab()}
+let heat=0,hmDays=7;
+function setHeat(on){heat=on;$('#b_hm').classList.toggle('on',!!on);$('#hmd').style.display=on?'':'none';$('#hourly').style.display=on?'none':'';refreshTab()}
+async function drawHeat(c,hid,seq){const d=await get(`/api/heatmap?id=${hid}&days=${hmDays}&tz=${new Date().getTimezoneOffset()}`);
+ if(seq!==chartSeq||!sel||sel.id!==hid||!heat||!c.clientWidth||!d||!d.cells)return;
+ c.width=c.clientWidth*devicePixelRatio;c.height=c.clientHeight*devicePixelRatio;const x=c.getContext('2d');x.scale(devicePixelRatio,devicePixelRatio);const W=c.clientWidth,H=c.clientHeight;
+ const cs=getComputedStyle(document.documentElement),C=k=>cs.getPropertyValue('--'+k).trim(),dark=document.documentElement.dataset.theme==='dark';
+ const L=58,T=16,B=20,R=8,cw=(W-L-R)/24,ch=Math.max(4,(H-T-B)/d.days),G={};let mx=1;
+ d.cells.forEach(r=>{G[r[0]*24+r[1]]=r;if(r[4]>mx)mx=r[4]});
+ const col=v=>{const t=Math.min(1,Math.max(0,v/mx));return`hsl(${210-t*40},75%,${dark?22+t*40:90-t*52}%)`};   // light to dark blue (light theme), dim to bright (dark theme)
+ x.font='11px Consolas,monospace';x.textAlign='center';x.fillStyle=C('chartaxis');for(let h=0;h<24;h+=2)x.fillText(String(h).padStart(2,'0'),L+(h+.5)*cw,T-4);
+ x.textAlign='right';x.strokeStyle=C('chartgrid');x.lineWidth=1;
+ for(let i=0;i<d.days;i++){const dt=new Date((d.start+i*86400+7200)*1000);x.fillStyle=C('chartaxis');if(d.days<=7||i%2===0)x.fillText(`${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`,L-6,T+(i+.5)*ch+4);
+  for(let h=0;h<24;h++){const r=G[i*24+h],X=L+h*cw,Y=T+i*ch;
+   if(!r){x.strokeRect(X+.5,Y+.5,cw-1,ch-1);continue}
+   x.fillStyle=r[4]==null?C('chartgrid'):col(r[4]);x.fillRect(X,Y,cw-1,ch-1);
+   if(r[3]){x.fillStyle=C('down');x.globalAlpha=.3;x.fillRect(X,Y,cw-1,ch-1);x.globalAlpha=1;x.strokeStyle=C('down');x.lineWidth=2;x.strokeRect(X+1,Y+1,cw-3,ch-3);x.strokeStyle=C('chartgrid');x.lineWidth=1}}}
+ const lw=Math.min(160,W-L-R),g=x.createLinearGradient(L,0,L+lw,0);g.addColorStop(0,col(0));g.addColorStop(1,col(mx));x.fillStyle=g;x.fillRect(L,H-B+6,lw,8);
+ x.fillStyle=C('chartaxis');x.textAlign='left';x.fillText(`0 - ${ms(mx)} ms avg RTT; red = packet loss; blank = no data`,L+lw+8,H-B+14);
+ $('#tabinfo').textContent=`${sel.name||sel.address} · last ${d.days} days by hour of day`;
+ $('#statsrows').innerHTML='<span class="c-mute">Heatmap: hover a cell.</span>';
+ c.onmousemove=e=>{const b=c.getBoundingClientRect(),h=Math.floor((e.clientX-b.left-L)/cw),i=Math.floor((e.clientY-b.top-T)/ch);
+  if(h<0||h>23||i<0||i>=d.days){$('#statsrows').innerHTML='<span class="c-mute">Heatmap: hover a cell.</span>';return}
+  const r=G[i*24+h],dt=new Date((d.start+i*86400+7200)*1000),day=`${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;
+  c.title=r?`${day} ${String(h).padStart(2,'0')}:00 avg ${ms(r[4])} ms, lost ${r[3]}/${r[2]}`:`${day} ${String(h).padStart(2,'0')}:00 no data`;
+  $('#statsrows').innerHTML=[['Day',day],['Hour',String(h).padStart(2,'0')+':00'],...(r?[['Sent',r[2]],['Lost',r[3]],['Loss',(100*r[3]/r[2]).toFixed(1)+'%'],['Avg',ms(r[4])+' ms']]:[['Data','none']])].map(([k,v])=>`<div><span>${k}</span><span>${v}</span></div>`).join('')}}
 let chartSeq=0;
 async function drawChart(){const c=$('#chart');if(!c.clientWidth)return;const seq=++chartSeq,hid=sel&&sel.id;
  if(!sel){c.width=c.width;$('#statsrows').innerHTML='<span class="c-mute">Select a host.</span>';$('#tabinfo').textContent='';return}
+ if(heat)return drawHeat(c,hid,seq);c.onmousemove=null;
  const[d,hr]=await Promise.all([get(`/api/series?id=${hid}&${spanq()}`),get(`/api/series?id=${hid}&${spanq()}&bucket=3600`)]);
  if(seq!==chartSeq||!sel||sel.id!==hid||!c.clientWidth||!d||!d.points)return;   // a newer redraw started or the host changed while loading
  c.width=c.clientWidth*devicePixelRatio;c.height=c.clientHeight*devicePixelRatio;const x=c.getContext('2d');x.scale(devicePixelRatio,devicePixelRatio);const W=c.clientWidth,H=c.clientHeight;
@@ -427,7 +453,7 @@ document.addEventListener('keydown',e=>{
 $('#scanrange').addEventListener('keydown',e=>e.key==='Enter'&&runScan());
 document.addEventListener('click',()=>{if('Notification' in window&&Notification.permission==='default')Notification.requestPermission()},{once:true});
 get('/api/state?since=0').then(st=>{lastEv=st.events.length?st.events.at(-1).ts:st.now;load().then(refreshTab)});
-setInterval(load,2000);setInterval(()=>{if(document.hidden||tabBusy)return;if(curTab==='ping'||curTab==='alarm'||curTab==='events'||(curTab==='stats'&&hours<=6))refreshTab()},5000);
+setInterval(load,2000);setInterval(()=>{if(document.hidden||tabBusy)return;if(curTab==='ping'||curTab==='alarm'||curTab==='events'||(curTab==='stats'&&hours<=6&&!heat))refreshTab()},5000);
 window.addEventListener('resize',()=>curTab==='stats'&&drawChart());
 const SPL={tree:['#treewrap','width',1,160,()=>innerWidth*.6],bottom:['.bottom','height',-1,120,()=>innerHeight-180],stats:['#statsbox','width',-1,140,()=>innerWidth*.6],chart:['.chartbox','height',1,80,()=>innerHeight*.7]};
 function setSize(k,v,save){const[s,p,,lo,hi]=SPL[k],e=$(s);e.style[p]=v==null?'':Math.round(Math.max(lo,Math.min(hi(),v)))+'px';if(save)try{v==null?localStorage.removeItem('size_'+k):localStorage.setItem('size_'+k,parseInt(e.style[p]))}catch(x){}}
