@@ -1,7 +1,7 @@
 """Blitzkrieg - continuous ping monitor for network engineers (stdlib only).
 Run: python server.py [port]   then open http://<this-pc>:8800 from any machine on the LAN.
 """
-import csv, hashlib, hmac, html as htmllib, io, ipaddress, json, os, platform, re, secrets, smtplib, socket, sqlite3, ssl, struct, subprocess, sys, threading, time, urllib.request
+import csv, hashlib, http.client, urllib.parse, hmac, html as htmllib, io, ipaddress, json, os, platform, re, secrets, smtplib, socket, sqlite3, ssl, struct, subprocess, sys, threading, time, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from email.message import EmailMessage
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -28,7 +28,8 @@ DEFAULTS = dict(smtp_host="", smtp_port="587", smtp_user="", smtp_pass="", mail_
                 canary="", report_day="", update_key="", listen="network", https="1", ca_asked="", webhooks="", status_page="0", status_groups="")
 HOST_DEFAULTS = dict(name="", grp="Default", interval=5, timeout=1000, size=32, fails=3,
                      alert_tray=1, alert_sound=1, alert_email=0, enabled=1,
-                     ttl=128, fails_clear=1, alert_up=1, alert_telegram=0)
+                     ttl=128, fails_clear=1, alert_up=1, alert_telegram=0,
+                     check="ping", port=0, url="", insecure=0)
 
 
 def db():
@@ -74,6 +75,9 @@ def init():
         for col, d in (("ttl", 128), ("fails_clear", 1), ("alert_up", 1), ("alert_telegram", 0)):
             if col not in have:
                 c.execute(f"ALTER TABLE hosts ADD COLUMN {col} INTEGER DEFAULT {d}")
+        for col, typ in (("check", "TEXT DEFAULT 'ping'"), ("port", "INTEGER DEFAULT 0"), ("url", "TEXT DEFAULT ''"), ("insecure", "INTEGER DEFAULT 0")):
+            if col not in have:
+                c.execute(f'ALTER TABLE hosts ADD COLUMN "{col}" {typ}')      # quoted: "check" is an SQL keyword
         for col, typ in (("found_name", "TEXT"), ("found_all", "TEXT"), ("found_src", "TEXT"), ("found_ip", "TEXT"), ("found_at", "REAL")):
             if col not in have:
                 c.execute(f"ALTER TABLE hosts ADD COLUMN {col} {typ}")
@@ -408,6 +412,57 @@ CPING_SETUP = "\r\n".join([
     r"echo Done. Continuous ping in Blitzkrieg now opens a ping window on this PC.",
     r"echo To undo: reg delete HKCU\Software\Classes\blitzping /f",
     r"pause", ""])
+
+def check_tcp(addr, port, timeout_ms):
+    """Connect time in ms, or None. Values are passed as arguments, never to a shell."""
+    t0 = time.perf_counter()
+    try:
+        socket.create_connection((addr, int(port)), timeout=timeout_ms / 1000).close()
+    except OSError:
+        return None
+    return (time.perf_counter() - t0) * 1000
+
+def check_http(url, timeout_ms, insecure=0):
+    """Time to response headers in ms if status < 400, else None. Redirects are not followed (a 3xx is an answer)."""
+    u = urllib.parse.urlsplit(url)
+    if u.scheme not in ("http", "https") or not u.hostname:
+        return None
+    t0 = time.perf_counter()
+    try:
+        if u.scheme == "https":
+            ctx = ssl._create_unverified_context() if insecure else ssl.create_default_context()
+            conn = http.client.HTTPSConnection(u.hostname, u.port, timeout=timeout_ms / 1000, context=ctx)
+        else:
+            conn = http.client.HTTPConnection(u.hostname, u.port, timeout=timeout_ms / 1000)
+        try:
+            conn.request("GET", (u.path or "/") + ("?" + u.query if u.query else ""), headers={"User-Agent": "Blitzkrieg", "Connection": "close"})
+            ok = conn.getresponse().status < 400
+        finally:
+            conn.close()
+    except (OSError, http.client.HTTPException, ValueError):
+        return None
+    return (time.perf_counter() - t0) * 1000 if ok else None
+
+def check_err(h):
+    """Error text for a bad check/port/url combination, else ''."""
+    k = h["check"]
+    if k not in ("ping", "tcp", "http"):
+        return "check must be ping, tcp or http"
+    if k == "tcp" and not 1 <= h["port"] <= 65535:
+        return "port must be 1-65535"
+    if k == "http":
+        u = urllib.parse.urlsplit(str(h["url"] or "").strip())
+        if u.scheme not in ("http", "https") or not u.hostname:
+            return "url must start with http:// or https://"
+    return ""
+
+def check_host(h):
+    k = h["check"] or "ping"
+    if k == "tcp":
+        return check_tcp(h["address"], h["port"], h["timeout"])
+    if k == "http":
+        return check_http(h["url"], h["timeout"], h["insecure"])
+    return ping(h["address"], h["timeout"], h["size"], h["ttl"])
 
 def ping(addr, timeout_ms=1000, size=32, ttl=128):
     """Returns rtt in ms, or None. Windows: IcmpSendEcho (no admin, no process). Else: OS ping."""
@@ -967,7 +1022,7 @@ def tick(state, inflight, G):
             s = state.setdefault(hid, dict(fails=0, oks=0, down=False, next=0))
             if mono >= s["next"]:
                 s["next"] = mono + max(1, h["interval"])
-                inflight[hid] = (POOL.submit(ping, h["address"], h["timeout"], h["size"], h["ttl"]), h, now)
+                inflight[hid] = (POOL.submit(check_host, h), h, now)
     done = [hid for hid, (f, _, _) in inflight.items() if f.done()]
     if not done:
         return
@@ -1343,7 +1398,7 @@ class H(BaseHTTPRequestHandler):
         with db() as c:
             if u.path == "/api/hosts.csv":
                 cols = ["name", "address", "grp", "interval", "timeout", "size", "ttl", "fails", "fails_clear",
-                        "alert_tray", "alert_sound", "alert_email", "alert_telegram", "alert_up", "enabled"]
+                        "alert_tray", "alert_sound", "alert_email", "alert_telegram", "alert_up", "enabled", "check", "port", "url", "insecure"]
                 buf = io.StringIO()
                 w = csv.writer(buf, lineterminator="\n")
                 w.writerow(["group" if k == "grp" else k for k in cols])
@@ -1698,7 +1753,7 @@ class H(BaseHTTPRequestHandler):
                 threading.Thread(target=check_update, daemon=True).start()
                 return self.send({"ok": True})
             if u.path == "/api/import":
-                known = {r[0] for r in c.execute("SELECT address FROM hosts")}
+                known = {(r[0], r[1], r[2], r[3]) for r in c.execute('SELECT address, "check", port, url FROM hosts')}
                 added, skipped, bad = 0, 0, []
                 rows = list(csv.reader(io.StringIO(body.get("csv", "").replace("\r", ""))))
                 header = [h.strip().lower() for h in rows[0]] if rows else []
@@ -1717,9 +1772,6 @@ class H(BaseHTTPRequestHandler):
                     if not addr:
                         bad.append(n)
                         continue
-                    if addr in known:
-                        skipped += 1
-                        continue
                     h = dict(HOST_DEFAULTS, address=addr)
                     for k in ("name", "grp"):
                         if d.get(k):
@@ -1727,12 +1779,23 @@ class H(BaseHTTPRequestHandler):
                     for k, lo in (("interval", 1), ("timeout", 100), ("size", 0), ("ttl", 1), ("fails", 1), ("fails_clear", 1)):
                         if d.get(k, "").lstrip("-").isdigit():
                             h[k] = max(lo, int(d[k]))
-                    for k in ("alert_tray", "alert_sound", "alert_email", "alert_telegram", "alert_up", "enabled"):
+                    if d.get("check", "ping").lower() in ("tcp", "http"):
+                        h["check"] = d["check"].lower()
+                        h["port"] = int(d["port"]) if d.get("port", "").isdigit() else 0
+                        h["url"] = d.get("url", "")
+                    if check_err(h):
+                        bad.append(n)
+                        continue
+                    key = (addr, h["check"], h["port"], h["url"])
+                    if key in known:
+                        skipped += 1
+                        continue
+                    for k in ("alert_tray", "alert_sound", "alert_email", "alert_telegram", "alert_up", "enabled", "insecure"):
                         if d.get(k, "") != "":
                             h[k] = 1 if d[k].lower() in ("1", "yes", "true", "on", "y") else 0
                     cols = list(h)
-                    c.execute(f"INSERT INTO hosts({','.join(cols)}) VALUES({','.join('?' * len(cols))})", [h[k] for k in cols])
-                    known.add(addr)
+                    c.execute(f"INSERT INTO hosts({','.join(chr(34) + k + chr(34) for k in cols)}) VALUES({','.join('?' * len(cols))})", [h[k] for k in cols])
+                    known.add(key)
                     added += 1
                 c.execute("INSERT INTO log VALUES(?,?)", (time.time(), f"CSV import: {added} added, {skipped} already monitored, {len(bad)} bad rows, by {me}"))
                 return self.send({"added": added, "skipped": skipped, "bad": bad})
@@ -1740,21 +1803,39 @@ class H(BaseHTTPRequestHandler):
                 ok = send_telegram("✅ Blitzkrieg test: Telegram alerts work.")
                 return self.send({"ok": ok, "error": "" if ok else last_tg_error})
             if u.path == "/api/hosts":          # create or update
+                body = dict(body)
+                if body.get("check") == "http" and not str(body.get("address", "")).strip():
+                    body["address"] = urllib.parse.urlsplit(str(body.get("url", ""))).hostname or ""
                 if not str(body.get("address", "")).strip():
                     return self.send({"error": "address required"}, 400)
                 cols = ["address"] + list(HOST_DEFAULTS)
                 vals = [body.get(k, HOST_DEFAULTS.get(k)) for k in cols]
+                chk = dict(zip(cols, vals))
+                try:
+                    chk["port"] = int(chk["port"] or 0)
+                except (TypeError, ValueError):
+                    chk["port"] = -1
+                err = check_err(chk)
+                if err:
+                    return self.send({"error": err}, 400)
+                vals[cols.index("port")] = chk["port"]
+                vals[cols.index("insecure")] = 1 if chk["insecure"] in (1, True, "1") else 0
+                vals[cols.index("url")] = str(chk["url"] or "").strip()
+                if chk["check"] != "http":
+                    vals[cols.index("url")], vals[cols.index("insecure")] = "", 0
+                if chk["check"] != "tcp":
+                    vals[cols.index("port")] = 0
                 for k, lo in (("interval", 1), ("timeout", 100), ("size", 0), ("ttl", 1), ("fails", 1), ("fails_clear", 1)):
                     i = cols.index(k)
                     vals[i] = min(max(lo, int(float(vals[i] or 0))), 255 if k == "ttl" else 65500)
                 if body.get("id"):
                     prev = c.execute("SELECT address FROM hosts WHERE id=?", (body["id"],)).fetchone()
-                    c.execute(f"UPDATE hosts SET {','.join(k + '=?' for k in cols)} WHERE id=?", vals + [body["id"]])
+                    c.execute(f"UPDATE hosts SET {','.join('"' + k + '"=?' for k in cols)} WHERE id=?", vals + [body["id"]])
                     if prev and prev["address"] != vals[0]:
                         c.execute("UPDATE hosts SET found_name=NULL, found_all=NULL, found_src=NULL, found_ip=NULL, found_at=NULL WHERE id=?", (body["id"],))
                     c.execute("INSERT INTO log VALUES(?,?)", (time.time(), f"Host edited: {body.get('name') or body['address']} by {me}"))
                 else:
-                    c.execute(f"INSERT INTO hosts({','.join(cols)}) VALUES({','.join('?' * len(cols))})", vals)
+                    c.execute(f"INSERT INTO hosts({','.join(chr(34) + k + chr(34) for k in cols)}) VALUES({','.join('?' * len(cols))})", vals)
                     c.execute("INSERT INTO log VALUES(?,?)", (time.time(), f"Host added: {body.get('name') or body['address']} ({body['address']}) by {me}"))
                 return self.send({"ok": True})
             if u.path == "/api/resolve":

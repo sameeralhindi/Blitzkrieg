@@ -67,7 +67,9 @@ Alerts > Webhooks: one http(s) URL per line (up to 10). Every alert that goes to
 5. Tick Telegram on each host that should alert (or set it in the CSV). The daily report goes to Telegram too.
 
 ## Bulk import
-Hosts > Import CSV: choose a file or paste. Columns, header optional: `name,address,group,interval,timeout,size,fails` (also accepted: ttl, fails_clear, alert_tray, alert_sound, alert_email, alert_telegram, enabled). Only address is required, a bare list of IPs works. Addresses already monitored are skipped. Hosts > Export list gives you the whole list back as CSV in the same format.
+Hosts > Import CSV: choose a file or paste. Columns, header optional: `name,address,group,interval,timeout,size,fails` (also accepted: ttl, fails_clear, alert_tray, alert_sound, alert_email, alert_telegram, enabled, check, port, url, insecure). Only address is required, a bare list of IPs works. Hosts that are already monitored (same address, check, port and URL) are skipped.
+
+**TCP and HTTP(S) checks.** Each host has a Check: Ping (default), TCP port (connect to address:port within the timeout; RTT is the connect time) or HTTP(S) (GET the URL, up when the status is below 400, RTT is the time to the response headers; redirects are not followed). HTTPS certificates are verified unless you tick Ignore certificate errors on that host. Alarms, history and stats work the same for all checks. Hosts > Export list gives you the whole list back as CSV in the same format.
 
 ## Use
 1. Add host, or Scan range (`192.168.1.1-254` or `10.0.0.0/24`) and press Add next to each device.

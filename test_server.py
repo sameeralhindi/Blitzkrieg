@@ -248,6 +248,43 @@ assert (r["added"], r["skipped"], r["bad"]) == (2, 1, [5]), r
 names = {h["address"]: h for h in api("/api/hosts")}
 assert names["127.0.0.3"]["grp"] == "Switches" and names["127.0.0.3"]["interval"] == 2 and names["127.0.0.4"]["grp"] == "Default"
 assert api("/api/testtelegram", {})["ok"] is False      # not configured -> clean error, no crash
+# ---------- TCP and HTTP(S) checks ----------
+import socket as _sk, http.server as _hs2
+_ls = _sk.socket(); _ls.bind(("127.0.0.1", 0)); _ls.listen(5); _lp = _ls.getsockname()[1]
+_cs = _sk.socket(); _cs.bind(("127.0.0.1", 0)); _cp = _cs.getsockname()[1]; _cs.close()   # a port nobody listens on
+assert server.check_tcp("127.0.0.1", _lp, 1000) is not None
+assert server.check_tcp("127.0.0.1", _cp, 1000) is None
+class _H(_hs2.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(500 if self.path == "/bad" else 302 if self.path == "/redir" else 200); self.send_header("Content-Length", "0"); self.end_headers()
+    def log_message(self, *a): pass
+_hsrv = _hs2.ThreadingHTTPServer(("127.0.0.1", 0), _H); threading.Thread(target=_hsrv.serve_forever, daemon=True).start()
+_hb = f"http://127.0.0.1:{_hsrv.server_address[1]}"
+assert server.check_http(_hb + "/", 2000) is not None and server.check_http(_hb + "/redir", 2000) is not None
+assert server.check_http(_hb + "/bad", 2000) is None
+assert server.check_http(f"http://127.0.0.1:{_cp}/", 1000) is None
+assert server.check_http("https://127.0.0.1:%d/" % _hsrv.server_address[1], 1000, 1) is None     # plain server, TLS handshake fails
+assert server.check_http("file:///etc/passwd", 1000) is None
+H = lambda **k: {**dict(name="x", address="127.0.0.1", interval=1), **k}
+for bad in (dict(check="tcp"), dict(check="tcp", port=0), dict(check="tcp", port=70000), dict(check="tcp", port="abc"),
+            dict(check="http", url="ftp://x"), dict(check="http", url=""), dict(check="http", url="http://"), dict(check="smtp")):
+    try:
+        api("/api/hosts", H(**bad)); raise SystemExit(f"accepted {bad}")
+    except urllib.error.HTTPError as e:
+        assert e.code == 400, bad
+api("/api/hosts", H(name="tcpok", check="tcp", port=_lp))
+api("/api/hosts", H(name="httpok", check="http", url=_hb + "/", address=""))
+api("/api/hosts", H(name="httpbad", check="http", url=_hb + "/bad", fails=1))
+time.sleep(4)
+_hh = {h["name"]: h for h in api("/api/hosts")}
+assert _hh["tcpok"]["check"] == "tcp" and _hh["tcpok"]["port"] == _lp and _hh["tcpok"]["last"]["ok"] == 1, _hh["tcpok"]
+assert _hh["httpok"]["address"] == "127.0.0.1" and _hh["httpok"]["last"]["ok"] == 1, _hh["httpok"]
+assert _hh["httpbad"]["last"]["ok"] == 0 and _hh["httpbad"]["down_since"], _hh["httpbad"]
+_csv = urllib.request.urlopen(base + "/api/hosts.csv").read().decode()
+assert _csv.splitlines()[0].endswith("check,port,url,insecure") and f"tcp,{_lp}," in _csv
+_r = api("/api/import", dict(csv="name,address,group,check,port,url\nt2,127.0.0.1,G,tcp,%d,\nbad,127.0.0.1,G,tcp,0,\nh2,127.0.0.1,G,http,,http://127.0.0.1:9/x\nt2,127.0.0.1,G,tcp,%d,\n" % (_cp, _cp)))
+assert _r["added"] == 2 and _r["skipped"] == 1 and _r["bad"] == [2], _r      # port 0 rejected, duplicate tcp skipped
+assert api("/api/import", dict(csv="old1,127.0.0.77\n"))["added"] == 1     # old format still imports
 # users: no accounts = open access; first account is forced admin; then everything needs a login
 def call(p, body=None, cookie=None, expect=None):
     h = {"Content-Type": "application/json"}
