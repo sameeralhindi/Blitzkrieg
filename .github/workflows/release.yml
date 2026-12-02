@@ -61,11 +61,15 @@ jobs:
           Copy-Item dist\Blitzkrieg.exe, install-startup.bat, uninstall-startup.bat, README.md, LICENSE, SECURITY.md pkg
           Compress-Archive pkg\* Blitzkrieg-windows.zip
           $h = (Get-FileHash Blitzkrieg-windows.zip -Algorithm SHA256).Hash.ToLower()
-          "$h  Blitzkrieg-windows.zip" | Out-File -Encoding ascii Blitzkrieg-windows.zip.sha256
+          $e = (Get-FileHash dist\Blitzkrieg.exe -Algorithm SHA256).Hash.ToLower()
+          Copy-Item dist\Blitzkrieg.exe "Blitzkrieg-${{ github.ref_name }}.exe"
+          "$h  Blitzkrieg-windows.zip`n$e  Blitzkrieg-${{ github.ref_name }}.exe" | Out-File -Encoding ascii Blitzkrieg-windows.zip.sha256
           "HASH=$h" >> $env:GITHUB_ENV
       - uses: actions/attest-build-provenance@v2
         with:
-          subject-path: Blitzkrieg-windows.zip
+          subject-path: |
+            Blitzkrieg-windows.zip
+            Blitzkrieg-*.exe
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/')
         shell: pwsh
@@ -73,7 +77,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $notes = @"
-          Download **Blitzkrieg-windows.zip**, unzip it somewhere permanent and double-click ``install-startup.bat``.
+          **New install:** download **Blitzkrieg-windows.zip**, unzip it somewhere permanent and double-click ``install-startup.bat``.
+
+          **Update an existing Blitzkrieg:** download **Blitzkrieg-${{ github.ref_name }}.exe**, then in Blitzkrieg click **Updates**, choose the file under *Install a new version on this PC* and click **Install**. Blitzkrieg restarts by itself; hosts, users and history are kept.
 
           Built by GitHub Actions from commit ${{ github.sha }}. SHA-256: ``$env:HASH``
 
@@ -81,7 +87,7 @@ jobs:
 
           Windows may show a SmartScreen warning until the app is code-signed: click More info, then Run anyway.
           "@
-          gh release create "${{ github.ref_name }}" Blitzkrieg-windows.zip Blitzkrieg-windows.zip.sha256 --title "Blitzkrieg ${{ github.ref_name }}" --notes $notes
+          gh release create "${{ github.ref_name }}" Blitzkrieg-windows.zip "Blitzkrieg-${{ github.ref_name }}.exe" Blitzkrieg-windows.zip.sha256 --title "Blitzkrieg ${{ github.ref_name }}" --notes $notes
   docker:
     runs-on: ubuntu-latest
     steps:
