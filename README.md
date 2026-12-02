@@ -53,6 +53,9 @@ Each user can change their own password (Settings > My password). Admins can res
 
 Upgrading from an older build that had the single "admin password": that password becomes the user "admin" automatically.
 
+## Public status page
+Settings > Network and safety > Public status page (admin, off by default). When on, `/status` needs no login and shows each group with host names only (never addresses), up or down now, and 30 daily uptime cells per host. Pick groups to show, or leave empty for all. It refreshes every minute, follows light/dark, and is cached for 30 seconds.
+
 ## Webhook alerts
 Alerts > Webhooks: one http(s) URL per line (up to 10). Every alert that goes to Telegram (hosts with Telegram ticked, and the daily report) is also posted to each URL, saved first and retried like the other channels. Slack (hooks.slack.com), Discord and Microsoft Teams / Power Automate URLs get their own format; any other URL receives JSON `{text, host, kind, ts, app}`. Send test posts to all of them. Only admins can see the URLs, since anyone holding one can post to the channel.
 

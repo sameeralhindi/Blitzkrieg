@@ -508,6 +508,19 @@ server.TLS = False
 _raw = _s.create_connection(("127.0.0.1", tport)); _raw.sendall(b"\x16\x03\x01garbage"); _raw.close()   # broken handshake must not hurt
 assert json.loads(urllib.request.urlopen(f"https://localhost:{tport}/api/version", context=cctx).read())["version"] == server.VERSION
 tls.shutdown()
+# ---------- public status page ----------
+call("/status", expect=404)                                              # off by default
+call("/api/settings", dict(status_page="1"), cookie=admin)
+_pg = call("/status").read().decode()
+assert "Status" in _pg and "<b>me</b>" in _pg and "127.0.0.1" not in _pg and "192.0.2.1" not in _pg, _pg[:300]
+assert _pg.count('class="bar"') >= 2 and _pg.count("<i ") >= 60
+server._status_cache_reset()
+call("/api/hosts", dict(name="vis", address="127.0.0.9", grp="Shown"), cookie=admin)
+call("/api/settings", dict(status_groups="Shown"), cookie=admin)
+_pg = call("/status").read().decode()
+assert "<b>vis</b>" in _pg and "<b>me</b>" not in _pg and "127.0.0.9" not in _pg
+call("/api/settings", dict(status_page="0"), cookie=admin)
+call("/status", expect=404)
 call("/api/logout", {}, cookie=admin)
 call("/api/state", cookie=admin, expect=401)
 print("ALL OK")

@@ -1,7 +1,7 @@
 """Blitzkrieg - continuous ping monitor for network engineers (stdlib only).
 Run: python server.py [port]   then open http://<this-pc>:8800 from any machine on the LAN.
 """
-import csv, hashlib, hmac, io, ipaddress, json, os, platform, re, secrets, smtplib, socket, sqlite3, ssl, struct, subprocess, sys, threading, time, urllib.request
+import csv, hashlib, hmac, html as htmllib, io, ipaddress, json, os, platform, re, secrets, smtplib, socket, sqlite3, ssl, struct, subprocess, sys, threading, time, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from email.message import EmailMessage
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -25,7 +25,7 @@ lock = threading.Lock()
 events = []          # pending UI alerts: {ts, host, msg, kind}
 DEFAULTS = dict(smtp_host="", smtp_port="587", smtp_user="", smtp_pass="", mail_from="", mail_to="",
                 report_hour="8", keep_days="30", paused="0", tg_token="", tg_chat="", update_source="", auto_update="1",
-                canary="", report_day="", update_key="", listen="network", https="1", ca_asked="", webhooks="")
+                canary="", report_day="", update_key="", listen="network", https="1", ca_asked="", webhooks="", status_page="0", status_groups="")
 HOST_DEFAULTS = dict(name="", grp="Default", interval=5, timeout=1000, size=32, fails=3,
                      alert_tray=1, alert_sound=1, alert_email=0, enabled=1,
                      ttl=128, fails_clear=1, alert_up=1, alert_telegram=0)
@@ -1049,6 +1049,57 @@ def uptime_stats(c, since, until, grp="", now=None):
     return out
 
 
+_status_cache = (0, "", "")
+
+
+def _status_cache_reset():
+    global _status_cache
+    _status_cache = (0, "", "")
+
+
+def status_page_html(c, now=None):
+    """Public status page: host NAMES only (never addresses), 30 daily uptime cells per host. Cached 30 s: it needs no login.
+    shortcut: status_groups is comma separated, so a group name containing a comma cannot be picked."""
+    global _status_cache
+    now = now or time.time()
+    key = setting("status_groups")
+    if _status_cache[0] > now - 30 and _status_cache[1] == key:
+        return _status_cache[2]
+    want = {g.strip() for g in key.split(",") if g.strip()}
+    days = [{r["id"]: r["uptime"] for r in uptime_stats(c, now - (30 - i) * 86400, now - (29 - i) * 86400, "", now)} for i in range(30)]
+    down = {r[0] for r in c.execute("SELECT host_id FROM alarms WHERE cleared IS NULL")}
+    groups = {}
+    for h in c.execute("SELECT id,name,grp FROM hosts WHERE enabled=1 ORDER BY grp,name,id"):
+        if want and h["grp"] not in want:
+            continue
+        cells = [d.get(h["id"]) for d in days]
+        known = [u for u in cells if u is not None]
+        groups.setdefault(h["grp"], []).append((h["name"] or "Unnamed host", h["id"] in down, cells, sum(known) / len(known) if known else None))
+    esc = htmllib.escape
+    cls = lambda u: "n" if u is None else "g" if u >= 99.9 else "a" if u >= 95 else "r"
+    body = ""
+    for g, hs in groups.items():
+        body += f"<h2>{esc(g)}</h2>"
+        for n, d, cells, avg in hs:
+            bar = "".join(f'<i class="{cls(u)}" title="{"no data" if u is None else format(u, ".2f") + "%"}"></i>' for u in cells)
+            body += (f'<div class="h"><span class="s {"r" if d else "g"}">{"Down" if d else "Up"}</span><b>{esc(n)}</b>'
+                     f'<span class="u">{"n/a" if avg is None else format(avg, ".2f") + "% / 30 days"}</span><div class="bar">{bar}</div></div>')
+    anydown = any(x[1] for hs in groups.values() for x in hs)
+    head = "No hosts shown" if not groups else "Some hosts are down" if anydown else "All hosts are up"
+    out = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="refresh" content="60"><title>Status</title><style>
+:root{{color-scheme:light dark;--bg:#fff;--fg:#1d2733;--mu:#667;--ln:#d6dbe1;--g:#2a9d4a;--a:#e0a100;--r:#d33;--n:#c4c9d0}}
+@media(prefers-color-scheme:dark){{:root{{--bg:#14181d;--fg:#dde3ea;--mu:#9aa5b1;--ln:#2d343c;--n:#3a424b}}}}
+body{{margin:0;background:var(--bg);color:var(--fg);font:14px/1.4 system-ui,Segoe UI,sans-serif}}main{{max-width:760px;margin:0 auto;padding:16px}}
+h1{{font-size:20px;margin:0 0 4px}}h1.r{{color:var(--r)}}h1.g{{color:var(--g)}}h2{{font-size:15px;margin:22px 0 6px;border-bottom:1px solid var(--ln);padding-bottom:3px}}
+.h{{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;padding:6px 0}}.h b{{flex:1;min-width:120px;overflow-wrap:anywhere}}.u,.m{{color:var(--mu);font-size:12px}}
+.s{{font-size:12px;font-weight:600;color:#fff;border-radius:3px;padding:1px 7px;min-width:34px;text-align:center}}.s.g{{background:var(--g)}}.s.r{{background:var(--r)}}
+.bar{{display:flex;gap:2px;width:100%}}.bar i{{flex:1;height:18px;border-radius:2px;background:var(--n)}}i.g{{background:var(--g)}}i.a{{background:var(--a)}}i.r{{background:var(--r)}}
+</style></head><body><main><h1 class="{"r" if anydown else "g"}">{head}</h1><div class="m">Last 30 days, one cell per day. Updated {time.strftime("%Y-%m-%d %H:%M", time.localtime(now))}; refreshes every minute.</div>{body}</main></body></html>"""
+    _status_cache = (now, key, out)
+    return out
+
+
 def report_text(hours=24):
     since = time.time() - hours * 3600
     with db() as c:
@@ -1267,6 +1318,11 @@ class H(BaseHTTPRequestHandler):
             return self.wfile.write(CPING_SETUP.encode())
         if u.path == "/terms":                    # public: linked from the sign-in page
             return self.send(TERMS_HTML.encode(), ctype="text/html; charset=utf-8")
+        if u.path == "/status":                   # public, read-only, off unless an admin turns it on
+            if setting("status_page") != "1":
+                return self.send(b"Not found", 404, "text/plain; charset=utf-8")
+            with db() as c:
+                return self.send(status_page_html(c).encode(), ctype="text/html; charset=utf-8")
         if u.path == "/dashboard":
             if not self.session_ok():
                 return self.send(LOGIN_HTML.encode(), ctype="text/html; charset=utf-8")
@@ -1750,8 +1806,11 @@ class H(BaseHTTPRequestHandler):
                         continue
                     if k == "listen" and v not in ("network", "local"):
                         continue
-                    if k == "https" and v not in ("1", "0"):
+                    if k in ("https", "status_page") and v not in ("1", "0"):
                         continue
+                    if k == "status_groups":
+                        v = str(v).strip()[:500]
+                        _status_cache_reset()
                     if k == "update_source" and v and not re.match(r"^https?://[\w.\-\[\]:]+/?$", str(v)):
                         continue
                     if k in DEFAULTS and not (k in ("smtp_pass", "tg_token", "update_key") and v == "***"):
