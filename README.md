@@ -53,6 +53,9 @@ Each user can change their own password (Settings > My password). Admins can res
 
 Upgrading from an older build that had the single "admin password": that password becomes the user "admin" automatically.
 
+## Webhook alerts
+Alerts > Webhooks: one http(s) URL per line (up to 10). Every alert that goes to Telegram (hosts with Telegram ticked, and the daily report) is also posted to each URL, saved first and retried like the other channels. Slack (hooks.slack.com), Discord and Microsoft Teams / Power Automate URLs get their own format; any other URL receives JSON `{text, host, kind, ts, app}`. Send test posts to all of them. Only admins can see the URLs, since anyone holding one can post to the channel.
+
 ## Telegram alerts
 1. In Telegram, talk to @BotFather, send /newbot, copy the token.
 2. Open a chat with your new bot (or add it to a group) and send it any message.

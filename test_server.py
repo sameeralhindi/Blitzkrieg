@@ -1,5 +1,5 @@
 """Self-check: python test_server.py  (uses a temp DB, pings 127.0.0.1, checks alarm logic + API)."""
-import json, os, tempfile, threading, time, urllib.request
+import json, os, tempfile, threading, time, urllib.error, urllib.request
 import server
 server.DB = os.path.join(tempfile.mkdtemp(), "t.db")
 server.init()
@@ -132,6 +132,63 @@ server.deliver_once()
 assert any("dead2" in l for l in got), got[:5]
 assert not _sq.connect(server.DB).execute("SELECT COUNT(*) FROM outbox WHERE mail=1 AND mail_done=0").fetchone()[0]
 api("/api/settings", dict(smtp_host="", mail_to=""))
+
+# ---------- webhooks: payload per URL kind, validation, outbox delivery with retry ----------
+wb = server.webhook_body
+assert wb("https://hooks.slack.com/services/T/B/x", "hi") == {"text": "hi"}
+assert wb("https://discord.com/api/webhooks/1/abc", "hi") == {"content": "hi"}
+assert wb("https://discordapp.com/api/webhooks/1/abc", "x" * 3000)["content"] == "x" * 2000
+for teams in ("https://contoso.webhook.office.com/webhookb2/x", "https://prod-1.westus.logic.azure.com:443/workflows/x", "https://x.powerautomate.com/y"):
+    assert wb(teams, "hi", kind="DOWN")["@type"] == "MessageCard", teams
+g = wb("https://example.com/hook", "hi", "sw1", "DOWN", 0)
+assert g == {"text": "hi", "host": "sw1", "kind": "DOWN", "app": "Blitzkrieg", "ts": "1970-01-01T00:00:00Z"}, g
+assert wb("https://discord.com/other", "hi")["app"] == "Blitzkrieg"   # discord.com but not a webhook path: generic
+pw = server.parse_webhooks
+assert pw(" https://a.example/x \r\n\n\nhttp://b.example:8080/y\nhttps://a.example/x") == (["https://a.example/x", "http://b.example:8080/y"], "")
+for bad in ("ftp://a.example/x", "javascript:alert(1)", "file:///etc/passwd", "http://", "a.example/x", "https://a b.example/x", "https://[bad"):
+    assert pw(bad)[1], bad
+assert pw("\n".join(f"https://h{i}.example/x" for i in range(11)))[1] and not pw("\n".join(f"https://h{i}.example/x" for i in range(10)))[1]
+try:
+    api("/api/settings", dict(webhooks="ftp://x.example/y")); raise SystemExit("bad webhook scheme accepted")
+except urllib.error.HTTPError as e:
+    assert e.code == 400
+assert api("/api/settings")["webhooks"] == ""
+assert api("/api/testwebhook", {})["ok"] is False                        # nothing set yet
+
+import http.server as _hs
+whgot, whstatus = [], [500]
+class WH(_hs.BaseHTTPRequestHandler):
+    def do_POST(self):
+        whgot.append((self.path, json.loads(self.rfile.read(int(self.headers["Content-Length"])))))
+        self.send_response(whstatus[0]); self.send_header("Content-Length", "0"); self.end_headers()
+    def log_message(self, *a): pass
+whsrv = _hs.ThreadingHTTPServer(("127.0.0.1", 0), WH)
+threading.Thread(target=whsrv.serve_forever, daemon=True).start()
+good = f"http://127.0.0.1:{whsrv.server_address[1]}/hook"
+_dead = _s.socket(); _dead.bind(("127.0.0.1", 0)); deadport = _dead.getsockname()[1]; _dead.close()   # nothing listens here
+dead = f"http://127.0.0.1:{deadport}/gone"
+api("/api/settings", dict(webhooks=f"{good}\n{dead}"))
+assert api("/api/settings")["webhooks"] == f"{good}\n{dead}"
+r = api("/api/testwebhook", {})                                          # server answers 500, other URL refused
+assert r["ok"] is False and "HTTP 500" in r["error"] and "/hook" not in r["error"] and "127.0.0.1" in r["error"], r
+whgot.clear()
+server.queue_message("REPORT", "daily numbers")
+def whrows(): return _sq.connect(server.DB).execute("SELECT wh_url,wh_done,wh_tries FROM outbox WHERE wh=1 AND msg='daily numbers' ORDER BY wh_url").fetchall()
+assert len(whrows()) == 2
+server.deliver_once()
+assert sorted(r[2] for r in whrows()) == [1, 1] and not any(r[1] for r in whrows()), whrows()      # both failed, both will retry
+whstatus[0] = 200
+with _sq.connect(server.DB) as cx:
+    cx.execute("UPDATE outbox SET wh_next=0")
+whgot.clear()
+server.deliver_once()
+byurl = {r[0]: r for r in whrows()}
+assert byurl[good][1] == 1 and byurl[dead][1] == 0 and byurl[dead][2] == 2, byurl                  # each URL retries on its own
+assert whgot and whgot[0][0] == "/hook" and whgot[0][1]["text"].endswith("daily numbers") and whgot[0][1]["kind"] == "REPORT", whgot
+assert api("/api/state?since=0")["outbox"] >= 1
+server.deliver_once()
+assert len(whgot) == 1                                                   # the delivered one is not sent again
+api("/api/settings", dict(webhooks=""))
 # disabling a host that is down closes its alarm instead of leaving it open forever
 dead2 = [h for h in api("/api/hosts") if h["name"] == "dead2"][0]
 api("/api/hosts", dict(dead2, enabled=0))
@@ -254,6 +311,12 @@ call("/api/users", dict(name="boss", password="bosspass22", role="viewer"), cook
 viewer2 = call("/api/login", dict(user="wahaj", password="resetpass1")).headers["Set-Cookie"].split(";")[0]
 call("/api/users", dict(name="wahaj", role="viewer"), cookie=admin)                                  # demote wahaj again
 viewer2 = call("/api/login", dict(user="wahaj", password="resetpass1")).headers["Set-Cookie"].split(";")[0]
+call("/api/settings", dict(webhooks="https://hooks.slack.com/services/T/B/secret"), cookie=admin)
+assert json.loads(call("/api/settings", cookie=admin).read())["webhooks"].endswith("/secret")
+assert json.loads(call("/api/settings", cookie=viewer2).read())["webhooks"] == ""                      # viewers never see the URLs
+call("/api/settings", dict(webhooks="https://x.example/y"), cookie=viewer2, expect=403)
+call("/api/testwebhook", {}, cookie=viewer2, expect=403)
+call("/api/settings", dict(webhooks=""), cookie=admin)
 call("/api/scan?range=127.0.0.1-1", cookie=viewer2, expect=403)                                      # scan is admin only
 req = urllib.request.Request(base + "/api/settings", data=b'{"tg_chat":"x"}', headers={"Content-Type": "text/plain", "Cookie": admin})
 try:

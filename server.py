@@ -25,7 +25,7 @@ lock = threading.Lock()
 events = []          # pending UI alerts: {ts, host, msg, kind}
 DEFAULTS = dict(smtp_host="", smtp_port="587", smtp_user="", smtp_pass="", mail_from="", mail_to="",
                 report_hour="8", keep_days="30", paused="0", tg_token="", tg_chat="", update_source="", auto_update="1",
-                canary="", report_day="", update_key="", listen="network", https="1", ca_asked="")
+                canary="", report_day="", update_key="", listen="network", https="1", ca_asked="", webhooks="")
 HOST_DEFAULTS = dict(name="", grp="Default", interval=5, timeout=1000, size=32, fails=3,
                      alert_tray=1, alert_sound=1, alert_email=0, enabled=1,
                      ttl=128, fails_clear=1, alert_up=1, alert_telegram=0)
@@ -77,6 +77,11 @@ def init():
         for col, typ in (("found_name", "TEXT"), ("found_all", "TEXT"), ("found_src", "TEXT"), ("found_ip", "TEXT"), ("found_at", "REAL")):
             if col not in have:
                 c.execute(f"ALTER TABLE hosts ADD COLUMN {col} {typ}")
+        have_ob = {r[1] for r in c.execute("PRAGMA table_info(outbox)")}
+        for col, typ in (("wh", "INTEGER DEFAULT 0"), ("wh_done", "INTEGER DEFAULT 0"), ("wh_tries", "INTEGER DEFAULT 0"),
+                         ("wh_next", "REAL DEFAULT 0"), ("wh_url", "TEXT")):      # webhook rows: one per URL, so each URL retries on its own
+            if col not in have_ob:
+                c.execute(f"ALTER TABLE outbox ADD COLUMN {col} {typ}")
         if not c.execute("SELECT 1 FROM history LIMIT 1").fetchone():      # first start with a history: rebuild it from the alarm log
             for a in c.execute("SELECT a.started, a.cleared, h.* FROM alarms a JOIN hosts h ON h.id=a.host_id ORDER BY a.started").fetchall():
                 h = dict(a)
@@ -635,6 +640,8 @@ def notify(c, host, msg, kind):
     if host["alert_email"] or host["alert_telegram"]:
         c.execute("INSERT INTO outbox(ts,kind,host,msg,mail,tg) VALUES(?,?,?,?,?,?)",
                   (time.time(), kind, name, msg, int(bool(host["alert_email"])), int(bool(host["alert_telegram"]))))
+    if host["alert_telegram"]:      # webhooks get what Telegram gets
+        queue_webhooks(c, kind, name, msg)
     if on_alert:
         try:
             on_alert(kind, name, msg, bool(host["alert_tray"]), bool(host["alert_sound"]))
@@ -647,6 +654,68 @@ def queue_message(kind, text, host="Blitzkrieg"):
     with db() as c:
         c.execute("INSERT INTO outbox(ts,kind,host,msg,mail,tg) VALUES(?,?,?,?,?,?)",
                   (time.time(), kind, host, text, int(bool(setting("smtp_host"))), int(bool(setting("tg_token")))))
+        queue_webhooks(c, kind, host, text)
+
+
+def parse_webhooks(text):
+    """One URL per line -> (clean list, error). http/https only, max 10, no spaces, no duplicates."""
+    urls = []
+    for line in str(text).replace("\r", "").split("\n"):
+        u = line.strip()
+        if not u:
+            continue
+        try:
+            p = urlparse(u)
+            host = p.hostname
+        except ValueError:
+            host = None
+        if not host or p.scheme not in ("http", "https") or re.search(r"\s", u) or len(u) > 2000:
+            return [], f"Webhook URL must start with http:// or https:// and have a host: {u[:60]}"
+        if u not in urls:
+            urls.append(u)
+    if len(urls) > 10:
+        return [], "At most 10 webhook URLs"
+    return urls, ""
+
+
+def webhook_urls():
+    return parse_webhooks(setting("webhooks"))[0]
+
+
+def queue_webhooks(c, kind, host, text):
+    for u in webhook_urls():
+        c.execute("INSERT INTO outbox(ts,kind,host,msg,mail,tg,wh,wh_url) VALUES(?,?,?,?,0,0,1,?)", (time.time(), kind, host, text, u))
+
+
+def webhook_body(url, text, host="Blitzkrieg", kind="INFO", ts=None):
+    """JSON body for the service behind the URL: Slack, Discord, Teams, or generic."""
+    h, path = (urlparse(url).hostname or "").lower(), urlparse(url).path
+    if h == "hooks.slack.com":
+        return {"text": text}
+    if h in ("discord.com", "discordapp.com") and path.startswith("/api/webhooks"):
+        return {"content": text[:2000]}
+    if h.endswith((".webhook.office.com", ".logic.azure.com")) or h == "webhook.office.com" or "powerautomate" in h:
+        return {"@type": "MessageCard", "@context": "https://schema.org/extensions", "summary": text.splitlines()[0][:100] if text else "Blitzkrieg",
+                "themeColor": "D13438" if kind == "DOWN" else "107C10" if kind == "UP" else "0078D4", "text": text.replace("\n", "\n\n")}
+    return {"text": text, "host": host, "kind": kind, "app": "Blitzkrieg",
+            "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() if ts is None else ts))}
+
+
+def send_webhook(url, text, host="Blitzkrieg", kind="INFO", ts=None):
+    """POST one alert. Returns "" when delivered, else the error. Never includes the URL: it holds the secret."""
+    name = urlparse(url).hostname or "?"
+    try:
+        req = urllib.request.Request(url, data=json.dumps(webhook_body(url, text, host, kind, ts)).encode(),
+                                     headers={"Content-Type": "application/json", "User-Agent": "Blitzkrieg-webhook/1.0"})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            r.read(1024)
+        return ""
+    except urllib.error.HTTPError as e:
+        err = f"HTTP {e.code}"
+    except Exception as e:
+        err = str(getattr(e, "reason", "") or type(e).__name__)
+    print("webhook failed:", name, err)
+    return f"{name}: {err}"
 
 
 def send_telegram(text):
@@ -713,13 +782,14 @@ def deliver_once():
     """Send everything that is due, oldest first. One message per channel per pass (a digest when many changed together)."""
     now = time.time()
     with db() as c:
-        c.execute("DELETE FROM outbox WHERE (mail=0 OR mail_done=1) AND (tg=0 OR tg_done=1)")
+        c.execute("DELETE FROM outbox WHERE (mail=0 OR mail_done=1) AND (tg=0 OR tg_done=1) AND (wh=0 OR wh_done=1)")
         for r in c.execute("SELECT id,kind,host FROM outbox WHERE ts<?", (now - OUTBOX_MAX_AGE,)).fetchall():
             c.execute("DELETE FROM outbox WHERE id=?", (r["id"],))
             c.execute("INSERT INTO log VALUES(?,?)", (now, f"Alert dropped after 24 h of failed delivery: {r['kind']} {r['host']}"))
         rows = c.execute("SELECT * FROM outbox ORDER BY id").fetchall()
-    for ch in ("mail", "tg"):
-        due = [r for r in rows if r[ch] and not r[ch + "_done"] and r[ch + "_next"] <= now]
+    label = dict(mail="e-mail", tg="Telegram", wh="Webhook")
+    for ch, url in [("mail", None), ("tg", None)] + [("wh", u) for u in sorted({r["wh_url"] for r in rows if r["wh"]})]:
+        due = [r for r in rows if r[ch] and not r[ch + "_done"] and r[ch + "_next"] <= now and (ch != "wh" or r["wh_url"] == url)]
         if not due:
             continue
         batch = [r for r in due if r["kind"] not in ("REPORT",)][:100] or due[:1]
@@ -733,10 +803,15 @@ def deliver_once():
         else:
             subject = f"[Blitzkrieg] {nd} DOWN / {nu} UP" if nd + nu == len(batch) else f"[Blitzkrieg] {len(batch)} alerts"
             body = "\n".join(f"{stamp(r)}  {r['kind']:5} {r['host']}: {r['msg']}" for r in batch)
-        if ch == "tg":
+        if ch != "mail":
             icon = {"DOWN": "🔴", "UP": "🟢", "REPORT": "📋"}.get(batch[0]["kind"], "⚠️") if len(batch) == 1 else ("🔴" if nd else "🟢")
-            ok = send_telegram(f"{icon} {subject[13:]}\n{body}")
-            err = last_tg_error
+            if ch == "tg":
+                ok = send_telegram(f"{icon} {subject[13:]}\n{body}")
+                err = last_tg_error
+            else:
+                err = send_webhook(url, f"{icon} {subject[13:]}\n{body}", batch[0]["host"] if len(batch) == 1 else f"{len(batch)} hosts",
+                                   batch[0]["kind"] if len(batch) == 1 else "DIGEST", batch[0]["ts"])
+                ok = not err
         else:
             ok = send_mail(subject, body)
             err = last_mail_error
@@ -749,9 +824,9 @@ def deliver_once():
                     wait = max(BACKOFF[min(tries - 1, len(BACKOFF) - 1)], _tg_retry_after if ch == "tg" else 0)
                     c.execute(f"UPDATE outbox SET {ch}_tries=?, {ch}_next=? WHERE id=?", (tries, now + wait, r["id"]))
             if not ok and batch[0][ch + "_tries"] in (0, 4, 9):     # log the 1st, 5th and 10th failure, not every retry
-                c.execute("INSERT INTO log VALUES(?,?)", (now, f"Alert delivery failing ({'e-mail' if ch == 'mail' else 'Telegram'}): {err}; retrying"))
+                c.execute("INSERT INTO log VALUES(?,?)", (now, f"Alert delivery failing ({label[ch]}): {err}; retrying"))
         if ok and any(r[ch + "_tries"] for r in batch):
-            logev(f"Alert delivery recovered ({'e-mail' if ch == 'mail' else 'Telegram'}): {len(batch)} queued alert(s) sent")
+            logev(f"Alert delivery recovered ({label[ch]}): {len(batch)} queued alert(s) sent")
 
 
 def sender():
@@ -769,7 +844,7 @@ def reporter():
         try:
             tm = time.localtime()
             today = time.strftime("%Y-%m-%d", tm)
-            if tm.tm_hour >= int(setting("report_hour") or 8) and setting("report_day") != today and (setting("smtp_host") or setting("tg_token")):
+            if tm.tm_hour >= int(setting("report_hour") or 8) and setting("report_day") != today and (setting("smtp_host") or setting("tg_token") or webhook_urls()):
                 with db() as c:
                     c.execute("INSERT OR REPLACE INTO settings VALUES('report_day',?)", (today,))
                 queue_message("REPORT", report_text())
@@ -1228,7 +1303,7 @@ class H(BaseHTTPRequestHandler):
                                       paused=setting("paused") == "1", auth=auth_required(), user=user, role=role, version=VERSION,
                                       pending=pending, tick_age=time.monotonic() - health["last_tick"], monitor_error=health["error"],
                                       own_net_down=health["own_net_down"],
-                                      outbox=c.execute("SELECT COUNT(*) FROM outbox WHERE (mail=1 AND mail_done=0) OR (tg=1 AND tg_done=0)").fetchone()[0]))
+                                      outbox=c.execute("SELECT COUNT(*) FROM outbox WHERE (mail=1 AND mail_done=0) OR (tg=1 AND tg_done=0) OR (wh=1 AND wh_done=0)").fetchone()[0]))
             if u.path in ("/api/history", "/api/history.csv"):
                 since, until = span(q)
                 kind = q.get("kind", "alarms")
@@ -1344,6 +1419,8 @@ class H(BaseHTTPRequestHandler):
                 s["smtp_pass"] = "***" if s["smtp_pass"] else ""
                 s["tg_token"] = "***" if s["tg_token"] else ""
                 s["update_key"] = "***" if s["update_key"] else ""
+                if self.who()[1] != "admin":
+                    s["webhooks"] = ""      # the URLs are secrets (anyone holding one can post to the channel)
                 return self.send(s)
             if u.path == "/api/report":
                 return self.send(report_text(float(q.get("hours", 24))).encode(), ctype="text/plain; charset=utf-8")
@@ -1625,6 +1702,11 @@ class H(BaseHTTPRequestHandler):
                 c.execute("INSERT INTO log VALUES(?,?)", (time.time(), f"Host deleted: id {body['id']} by {me}"))
                 return self.send({"ok": True})
             if u.path == "/api/settings":
+                if "webhooks" in body:
+                    urls, err = parse_webhooks(body["webhooks"])
+                    if err:
+                        return self.send({"error": err}, 400)
+                    body["webhooks"] = "\n".join(urls)
                 for k, v in body.items():
                     if k in ("report_hour", "keep_days", "smtp_port") and not str(v).strip().isdigit():
                         continue
@@ -1638,6 +1720,13 @@ class H(BaseHTTPRequestHandler):
                         c.execute("INSERT OR REPLACE INTO settings VALUES(?,?)", (k, str(v)))
                 c.execute("INSERT INTO log VALUES(?,?)", (time.time(), f"Settings changed by {me}: " + ", ".join(k for k in body if k in DEFAULTS and not (k in ("smtp_pass", "tg_token", "update_key") and body[k] == "***"))))
                 return self.send({"ok": True})
+            if u.path == "/api/testwebhook":
+                urls = webhook_urls()
+                if not urls:
+                    return self.send({"ok": False, "error": "No webhook URLs set"})
+                with ThreadPoolExecutor(len(urls)) as ex:
+                    errs = [e for e in ex.map(lambda x: send_webhook(x, "✅ Blitzkrieg test: webhook alerts work.", "Blitzkrieg", "TEST"), urls) if e]
+                return self.send({"ok": not errs, "error": "\n".join(errs)})
             if u.path == "/api/testmail":
                 ok = send_mail("[Blitzkrieg] test", "Mail works.")
                 return self.send({"ok": ok, "error": "" if ok else last_mail_error})
