@@ -65,7 +65,7 @@ jobs:
           Copy-Item dist\Blitzkrieg.exe "Blitzkrieg-${{ github.ref_name }}.exe"
           "$h  Blitzkrieg-windows.zip`n$e  Blitzkrieg-${{ github.ref_name }}.exe" | Out-File -Encoding ascii Blitzkrieg-windows.zip.sha256
           "HASH=$h" >> $env:GITHUB_ENV
-      - uses: actions/attest-build-provenance@v2
+      - uses: actions/attest-build-provenance@v4
         with:
           subject-path: |
             Blitzkrieg-windows.zip
