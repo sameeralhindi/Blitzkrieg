@@ -4,6 +4,11 @@
 
 Continuous ping monitor for the network team. Same job as Ping Assist Pro: a host list in groups, IP range scanner, per-host ping settings, popup/sound/email alarms, alarm log, ping log, statistics with graph, daily email report. One Python file, no install, free and open source (MIT License). Anyone on the LAN can open it in a browser.
 
+## Screenshots
+![Main window: hosts in groups, live ping, history and statistics](screenshots/main.png)
+![Dark theme](screenshots/main-dark.png)
+![Dashboard: hosts ranked by dropped packets](screenshots/disruptions.png)
+
 ## Install (Windows, the easy way)
 1. Download `Blitzkrieg-windows.zip` from the [latest release](../../releases/latest) and unzip it anywhere permanent, for example `C:\Blitzkrieg`.
 2. Double-click `install-startup.bat` once. It starts Blitzkrieg, puts a shortcut on your desktop, and makes it start automatically every time you log in (a shortcut in your Startup folder).
