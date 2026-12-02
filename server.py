@@ -1027,18 +1027,42 @@ def tick(state, inflight, G):
             c.execute("DELETE FROM sessions WHERE created<?", (now - SESSION_DAYS * 86400,))
 
 
+def uptime_stats(c, since, until, grp="", now=None):
+    """Per host: uptime % over [since, until] from the alarm log (down = started..cleared, or to now when still open),
+    clipped to the period and to the host's first recorded ping. uptime is None when the host has no data in the period.
+    shortcut: assumes one alarm per host at a time (the monitor guarantees it), overlapping rows would be double counted."""
+    now = now or time.time()
+    until = min(until, now)
+    out = []
+    for h in c.execute("""SELECT *,(SELECT MIN(ts) FROM pings WHERE host_id=hosts.id) first FROM hosts WHERE ?='' OR grp=? ORDER BY id""", (grp, grp)).fetchall():
+        start = max(since, h["first"]) if h["first"] is not None else None
+        down, outages = 0.0, 0
+        if start is not None and until > start:
+            for a, b in c.execute("SELECT started,COALESCE(cleared,?) FROM alarms WHERE host_id=? AND started<? AND COALESCE(cleared,?)>?",
+                                  (now, h["id"], until, now, start)):
+                down += min(b, until) - max(a, start)
+                outages += 1
+        span_s = until - start if start is not None else 0
+        out.append(dict(id=h["id"], name=disp(h), address=h["address"], ip=host_ip(h), grp=h["grp"], outages=outages,
+                        down=round(down, 1), covered=round(span_s, 1),
+                        uptime=round(100.0 * (span_s - down) / span_s, 3) if span_s > 0 else None))
+    return out
+
+
 def report_text(hours=24):
     since = time.time() - hours * 3600
     with db() as c:
         # one time-ordered pass over pings_ts; joining per host read each host's rows scattered over the file (8 s at 200 hosts)
-        rows = c.execute("""SELECT h.name,h.found_name,h.address,p.n,p.ok,p.avg,
+        rows = c.execute("""SELECT h.id,h.name,h.found_name,h.address,p.n,p.ok,p.avg,
             (SELECT COUNT(*) FROM alarms a WHERE a.host_id=h.id AND a.started>?) alarms
             FROM hosts h LEFT JOIN (SELECT host_id,COUNT(*) n,SUM(ok) ok,AVG(rtt) avg FROM pings WHERE ts>? GROUP BY +host_id) p
             ON p.host_id=h.id ORDER BY h.id""", (since, since)).fetchall()
+        ut = {u["id"]: u["uptime"] for u in uptime_stats(c, since, time.time())}
     lines = [f"Blitzkrieg report, last {hours:g}h", ""]
     for r in rows:
         up = 100.0 * (r["ok"] or 0) / r["n"] if r["n"] else 0
-        lines.append(f"{(r['name'] or r['found_name'] or r['address']):30} {r['address']:16} uptime {up:6.2f}%  "
+        u = ut.get(r["id"])
+        lines.append(f"{(r['name'] or r['found_name'] or r['address']):30} {r['address']:16} uptime {'  n/a ' if u is None else format(u, '6.2f')}%  replies {up:6.2f}%  "
                      f"avg {(r['avg'] or 0):7.1f} ms  alarms {r['alarms']}")
     return "\n".join(lines)
 
@@ -1382,6 +1406,20 @@ class H(BaseHTTPRequestHandler):
                     dict(id=r["id"], name=disp(r), given=1 if r["name"] else 0, found_src=r["found_src"], address=r["address"], ip=host_ip(r),
                          grp=r["grp"], sent=r["sent"], lost=r["lost"], last_drop=r["last_drop"],
                          outages=out.get(r["id"], (0, None))[0], longest=out.get(r["id"], (0, None))[1]) for r in rows]))
+            if u.path == "/api/uptime":        # ?days=1|7|30, &grp=
+                if q.get("days", "1") not in ("1", "7", "30"):
+                    return self.send({"error": "days must be 1, 7 or 30"}, 400)
+                now = time.time()
+                hs = uptime_stats(c, now - int(q.get("days", "1")) * 86400, now, q.get("grp", ""), now)
+                groups = {}
+                for r in hs:
+                    g = groups.setdefault(r["grp"], dict(grp=r["grp"], hosts=0, down=0.0, outages=0, _u=[]))
+                    g["hosts"] += 1; g["down"] += r["down"]; g["outages"] += r["outages"]
+                    if r["uptime"] is not None:
+                        g["_u"].append(r["uptime"])
+                return self.send(dict(now=now, days=int(q.get("days", "1")), hosts=hs, groups=[
+                    dict({k: v for k, v in g.items() if k != "_u"}, down=round(g["down"], 1),
+                         uptime=round(sum(g["_u"]) / len(g["_u"]), 3) if g["_u"] else None) for g in sorted(groups.values(), key=lambda g: g["grp"])]))
             if u.path == "/api/update/status":
                 return self.send(dict(version=VERSION, frozen=FROZEN, host=socket.gethostname(), source=setting("update_source"),
                                       key_set=bool(setting("update_key")), tls=TLS, listen=setting("listen"),

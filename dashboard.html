@@ -48,12 +48,13 @@ td.r{text-align:right}td.bad{color:var(--DOWN);font-weight:600}.status a{color:v
 <script>try{if(localStorage.getItem('theme')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}</script>
 </head><body>
 <div class="top"><img src="/logo.png?v=2" alt=""><div class="t">BLITZKRIEG EVENTS<small>what went down, what came back, and everything else, to the second</small></div><span class="sp"></span><span class="who" id="tz"></span><a href="/">Open Blitzkrieg</a></div>
-<div class="tabs"><button class="on" data-v="events">Events</button><button data-v="disr" title="Hosts ranked by lost pings (packet drops)">Disruptions</button><button data-v="down">Down now <span id="downcount"></span></button><span class="sp"></span><span class="clock" id="clock"></span></div>
+<div class="tabs"><button class="on" data-v="events">Events</button><button data-v="disr" title="Hosts ranked by lost pings (packet drops)">Disruptions</button><button data-v="up" title="Share of time each host was not in alarm">Uptime</button><button data-v="down">Down now <span id="downcount"></span></button><span class="sp"></span><span class="clock" id="clock"></span></div>
 <div class="tools">
  <label for="kind" id="kindl">Filter:</label>
  <select id="kind"><option value="alarms">Down and up events</option><option value="all">All events and activity</option><option value="down">Down only</option><option value="up">Up only</option><option value="activity">Activity only</option></select>
  <select id="range"><option value="1">Last hour</option><option value="6">Last 6 hours</option><option value="today" selected>Today</option><option value="24">Last 24 hours</option><option value="168">Last 7 days</option><option value="720">Last 30 days</option><option value="day">Pick a day…</option></select>
  <input type="date" id="day" style="display:none">
+ <select id="uper" style="display:none"><option value="1">Last 24 hours</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select>
  <select id="grp"><option value="">All groups</option></select>
  <span id="topw" style="display:none"><label for="top">Top</label> <select id="top"><option>10</option><option selected>20</option><option>50</option><option>100</option><option value="c">Custom…</option></select> <input type="number" id="topn" min="1" max="500" value="20" style="width:64px;display:none" title="1-500"> <span id="dinfo" style="color:var(--mute)"></span></span>
  <span class="sp"></span>
@@ -75,7 +76,7 @@ const pad=n=>String(n).padStart(2,'0');
 const D=t=>{const d=new Date(t*1000);return`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`},T=t=>{const d=new Date(t*1000);return`${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`};
 const dur=s=>{s=Math.max(0,Math.round(s));const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60),x=s%60;return d?`${d}d ${h}h ${pad(m)}m`:h?`${h}h ${pad(m)}m ${pad(x)}s`:m?`${m}m ${pad(x)}s`:`${x}s`};
 const off=-new Date().getTimezoneOffset();$('#tz').textContent=`Local time, UTC${off>=0?'+':'-'}${pad(Math.floor(Math.abs(off)/60))}:${pad(Math.abs(off)%60)}`;
-const PER=50;let busy=false,again=false,disr=null,disrKey='',disrAt=0,view='events',rows=[],down=[],page=1,paused=false,seen=new Set(),first=true,skew=0,sortKey='ts',sortDir=-1;
+const PER=50;let upd=null,upKey='',upSort='uptime',upDir=1,busy=false,again=false,disr=null,disrKey='',disrAt=0,view='events',rows=[],down=[],page=1,paused=false,seen=new Set(),first=true,skew=0,sortKey='ts',sortDir=-1;
 const LBL={DOWN:'Down',UP:'Up',CLOSED:'Closed',INFO:'Activity'};
 const today=()=>{const d=new Date();return`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`};
 function params(){const p=new URLSearchParams(),r=$('#range').value;if(r==='today')p.set('day',today());else if(r==='day'&&$('#day').value)p.set('day',$('#day').value);else p.set('hours',r==='day'?'24':r);
@@ -84,10 +85,16 @@ async function get(u){const r=await fetch(u,{cache:'no-store'});if(r.status===40
 const name=r=>r.name?(r.given||!r.found_src?esc(r.name):`<span class="found" title="Found automatically via ${esc(r.found_src)}">${esc(r.name)}</span>`):'';
 const topN=()=>{if($('#top').value!=='c')return +$('#top').value;const i=$('#topn'),n=parseInt(i.value),v=Math.min(500,Math.max(1,isNaN(n)?20:n));if(i.value!==String(v))i.value=v;return v};
 function dparams(){const p=params();['kind','limit','q'].forEach(k=>p.delete(k));p.set('top',topN());return p}
+const pct=u=>u==null?'n/a':u.toFixed(2)+'%';
+function renderUp(){const g=$('#rows'),sk=upSort,L=upd?upd.hosts.slice().sort((a,b)=>{const x=a[sk]??-1,y=b[sk]??-1;return(x<y?-1:x>y?1:0)*upDir}):[];
+ $('#thead').innerHTML='<tr>'+[['name','Host name'],['ip','IP address'],['grp','Group'],['uptime','Uptime %'],['down','Downtime'],['outages','Outages']].map(([k,l])=>`<th data-k="${k}">${l}${upSort===k?(upDir<0?' ▾':' ▴'):''}</th>`).join('')+'</tr>';
+ g.innerHTML=!upd?'<tr><td colspan="6" class="empty">Loading…</td></tr>':upd.groups.map(x=>`<tr style="font-weight:600"><td>Group ${esc(x.grp)} (${x.hosts})</td><td></td><td>${esc(x.grp)}</td><td class="m r">${pct(x.uptime)}</td><td class="m r">${dur(x.down)}</td><td class="m r">${x.outages}</td></tr>`).join('')+
+  L.map(r=>`<tr><td>${esc(r.name)}</td><td class="m">${esc(r.ip||r.address)}</td><td>${esc(r.grp)}</td><td class="m r${r.uptime!=null&&r.uptime<99?' bad':''}">${pct(r.uptime)}</td><td class="m r">${dur(r.down)}</td><td class="m r">${r.outages}</td></tr>`).join('')||'<tr><td colspan="6" class="empty">No hosts.</td></tr>'}
 function head(){if(view==='disr'){$('#thead').innerHTML='<tr>'+['#','Host name','IP address','Group','Sent','Lost','Loss %','Outages','Longest outage','Last drop'].map(l=>`<th class="nosort">${l}</th>`).join('')+'</tr>';return}
  const cols=view==='events'?[['ts','Date'],['ts','Time'],['kind','Event'],['name','Host name'],['ip','IP address'],['grp','Group'],['detail','Message']]:[['name','Host name'],['ip','IP address'],['grp','Group'],['since','Down since (date)'],['since','Down since (time)'],['since','Down for']];
  $('#thead').innerHTML='<tr>'+cols.map(([k,l])=>`<th data-k="${k}">${l}${sortKey===k&&view==='events'?(sortDir<0?' ▾':' ▴'):''}</th>`).join('')+'</tr>'}
-function render(){head();const g=$('#rows'),dv=view==='disr';['#kindl','#kind','#hl','#csv','#q'].forEach(s=>$(s).style.display=dv?'none':'');$('#topw').style.display=dv?'':'none';$('#topn').style.display=$('#top').value==='c'?'':'none';
+function render(){const uv=view==='up';$('#uper').style.display=uv?'':'none';$('#range').style.display=uv?'none':'';if(uv){$('#day').style.display='none';['#kindl','#kind','#hl','#csv','#q'].forEach(s=>$(s).style.display='none');$('#topw').style.display='none';$('#pager').style.display='none';return renderUp()}
+ head();const g=$('#rows'),dv=view==='disr';['#kindl','#kind','#hl','#csv','#q'].forEach(s=>$(s).style.display=dv?'none':'');$('#topw').style.display=dv?'':'none';$('#topn').style.display=$('#top').value==='c'?'':'none';
  if(dv){$('#pager').style.display='none';const L=disr?disr.hosts:[];$('#dinfo').textContent=disr?`${L.length} of ${disr.total} hosts with drops`:'';
   g.innerHTML=!disr?'<tr><td colspan="10" class="empty">Loading…</td></tr>':L.length?L.map((r,i)=>`<tr><td class="m r">${i+1}</td><td>${name(r)}</td><td class="m">${esc(r.ip||r.address)}</td><td>${esc(r.grp)}</td><td class="m r">${r.sent}</td><td class="m r bad">${r.lost}</td><td class="m r">${(100*r.lost/r.sent).toFixed(2)}%</td><td class="m r">${r.outages}</td><td class="m r">${r.longest==null?'':dur(r.longest)}</td><td class="m">${r.last_drop?D(r.last_drop)+' '+T(r.last_drop):''}</td></tr>`).join(''):'<tr><td colspan="10" class="empty">No packet drops in this period.</td></tr>';return}
  if(view==='down'){const now=Date.now()/1000+skew;$('#pager').style.display='none';
@@ -99,16 +106,17 @@ function render(){head();const g=$('#rows'),dv=view==='disr';['#kindl','#kind','
  $('#page').value=page;$('#pages').textContent=`of ${pages}`;$('#first').disabled=$('#prev').disabled=page<=1;$('#next').disabled=$('#last').disabled=page>=pages;
  $('#count').textContent=s.length?`Events ${(page-1)*PER+1}-${(page-1)*PER+part.length} of ${s.length}${s.length>=2000?'+':''}`:'Events 0'}
 async function load(){if(busy){again=true;return}busy=true;again=false;try{const dq=dparams().toString(),wantD=view==='disr'&&(dq!==disrKey||Date.now()-disrAt>((+$('#range').value||24)<=6?4000:60000));
- const [d,r,x]=await Promise.all([get('/api/dashboard'),get('/api/history?'+params()),wantD?get('/api/disruptions?'+dq):null]);skew=d.now-Date.now()/1000;down=d.down;rows=r;if(x&&x.hosts){disr=x;disrKey=dq;disrAt=Date.now()}
+ const uq='days='+$('#uper').value+($('#grp').value?'&grp='+encodeURIComponent($('#grp').value):'');
+ const [d,r,x,ux]=await Promise.all([get('/api/dashboard'),get('/api/history?'+params()),wantD?get('/api/disruptions?'+dq):null,view==='up'?get('/api/uptime?'+uq):null]);if(ux&&ux.hosts)upd=ux;skew=d.now-Date.now()/1000;down=d.down;rows=r;if(x&&x.hosts){disr=x;disrKey=dq;disrAt=Date.now()}
  $('#downcount').textContent=down.length?`(${down.length})`:'';
  const g=$('#grp'),cur=g.value,opts=['<option value="">All groups</option>',...d.groups.map(x=>`<option ${x===cur?'selected':''}>${esc(x)}</option>`)].join('');if(g.innerHTML!==opts)g.innerHTML=opts;
  const mon=$('#mon');if(d.stalled){mon.textContent='MONITOR STALLED';mon.className='bad'}else if(d.own_net_down){mon.textContent='This PC lost its network';mon.className='bad'}else if(d.paused){mon.textContent='Monitoring stopped';mon.className='bad'}else{mon.textContent=`Monitoring ${d.hosts} hosts · ${d.up} up · ${down.length} down · ${d.down_today} went down today`;mon.className=''}
- render();$('#st').innerHTML=`<span class="ok">✔</span> ${view==='disr'?'Disruptions':'Events'} loaded ${T(Date.now()/1000)}${paused?' · paused':''}`}catch(e){if(e.message!=='login'){$('#st').innerHTML='<span class="bad">Cannot reach Blitzkrieg</span>'}}finally{busy=false;if(again)load()}}
+ render();$('#st').innerHTML=`<span class="ok">✔</span> ${view==='disr'?'Disruptions':view==='up'?'Uptime':'Events'} loaded ${T(Date.now()/1000)}${paused?' · paused':''}`}catch(e){if(e.message!=='login'){$('#st').innerHTML='<span class="bad">Cannot reach Blitzkrieg</span>'}}finally{busy=false;if(again)load()}}
 function reset(){page=1;seen=new Set();first=true;load()}
-document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button[data-v]');if(!b)return;view=b.dataset.v;document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));render();if(view==='disr')load()});
+document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button[data-v]');if(!b)return;view=b.dataset.v;document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));render();if(view==='disr'||view==='up')load()});
 ['#top','#topn'].forEach(s=>$(s).addEventListener('change',()=>{render();load()}));
-$('#thead').addEventListener('click',e=>{const th=e.target.closest('th');if(!th||view!=='events')return;const k=th.dataset.k;sortDir=sortKey===k?-sortDir:(k==='ts'?-1:1);sortKey=k;render()});
-['#kind','#grp'].forEach(s=>$(s).addEventListener('change',reset));
+$('#thead').addEventListener('click',e=>{const th=e.target.closest('th');if(!th)return;const k=th.dataset.k;if(view==='up'){upDir=upSort===k?-upDir:(k==='uptime'||k==='name'||k==='ip'||k==='grp'?1:-1);upSort=k;return render()}if(view!=='events')return;sortDir=sortKey===k?-sortDir:(k==='ts'?-1:1);sortKey=k;render()});
+['#kind','#grp'].forEach(s=>$(s).addEventListener('change',reset));$('#uper').addEventListener('change',()=>{upd=null;render();load()});
 $('#range').addEventListener('change',()=>{$('#day').style.display=$('#range').value==='day'?'':'none';reset()});$('#day').addEventListener('change',reset);
 let qt;$('#q').addEventListener('input',()=>{clearTimeout(qt);qt=setTimeout(reset,300)});
 $('#refresh').onclick=()=>{disrAt=0;load()};$('#hl').onclick=()=>{$('#hl').classList.toggle('on');$('#gridwrap').classList.toggle('hlon')};

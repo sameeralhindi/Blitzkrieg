@@ -93,6 +93,41 @@ for bad in ("hours=abc", "hours=0", "hours=nan", "hours=1e9", "top=x", "day=2026
         api("/api/disruptions?" + bad); raise SystemExit("accepted " + bad)
     except urllib.error.HTTPError as e:
         assert e.code == 400, (bad, e.code)
+# ---------- uptime from the alarm log (crafted rows; hosts disabled so the monitor leaves them alone) ----------
+NOW = 1_000_000.0
+with server.db() as c:
+    def uh(name, grp, first):
+        i = c.execute("INSERT INTO hosts(name,address,grp,enabled) VALUES(?,?,?,0)", (name, "198.51.100.9", grp)).lastrowid
+        c.execute("INSERT INTO pings VALUES(?,?,1,1)", (i, first))
+        return i
+    day = 86400
+    a = uh("ut-a", "UT", NOW - 3 * day)       # alarms: one fully inside, one starting before the period, one still open
+    c.executemany("INSERT INTO alarms(host_id,started,cleared) VALUES(?,?,?)", [(a, NOW - 3600, NOW - 1800), (a, NOW - day - 600, NOW - day + 600), (a, NOW - 900, None)])
+    b = uh("ut-b", "UT", NOW - 3600)          # newer than the period: only its own hour counts
+    c.execute("INSERT INTO alarms(host_id,started,cleared) VALUES(?,?,?)", (b, NOW - 1800, NOW - 900))
+    uh("ut-c", "UT2", NOW - 2 * day)          # never down
+    ut = {r["name"]: r for r in server.uptime_stats(c, NOW - day, NOW, "UT", NOW)}
+    assert abs(ut["ut-a"]["down"] - (1800 + 600 + 900)) < 1e-6 and ut["ut-a"]["outages"] == 3, ut["ut-a"]   # clipped to period, open alarm runs to now
+    assert abs(ut["ut-a"]["uptime"] - 100 * (day - 3300) / day) < 0.01, ut["ut-a"]
+    assert abs(ut["ut-b"]["uptime"] - 75.0) < 1e-6 and ut["ut-b"]["covered"] == 3600, ut["ut-b"]    # 900 s down of the 3600 s it existed
+    assert "ut-c" not in ut and server.uptime_stats(c, NOW - day, NOW, "nosuch", NOW) == []
+    assert [r["uptime"] for r in server.uptime_stats(c, NOW - day, NOW, "UT2", NOW)] == [100.0]
+    assert server.uptime_stats(c, NOW + 10, NOW + 20, "UT2", NOW)[0]["uptime"] is None      # period entirely in the future
+    c.execute("DELETE FROM hosts WHERE name LIKE 'ut-%'")
+    c.execute("DELETE FROM pings WHERE ts<=?", (NOW,))
+    c.execute("DELETE FROM alarms WHERE started<=?", (NOW,))
+up = api("/api/uptime?days=1")
+assert {x["name"] for x in up["hosts"]} >= {"me", "dead"} and up["groups"] and up["days"] == 1, up
+assert [x for x in up["hosts"] if x["name"] == "dead"][0]["uptime"] < 100 and [x for x in up["hosts"] if x["name"] == "me"][0]["uptime"] == 100.0
+nog = api("/api/uptime?days=7&grp=nosuchgroup"); assert nog["hosts"] == [] and nog["groups"] == []
+for bad in ("days=2", "days=abc", "days=0"):
+    try:
+        api("/api/uptime?" + bad); raise SystemExit("accepted " + bad)
+    except urllib.error.HTTPError as e:
+        assert e.code == 400, (bad, e.code)
+assert "replies" in urllib.request.urlopen(base + "/api/report").read().decode()
+assert b'data-v="up"' in urllib.request.urlopen(base + "/dashboard").read()
+
 assert b"Sameer Alhindi" in urllib.request.urlopen(base + "/terms").read()
 assert "Created by Sameer Alhindi" in server.LOGIN_HTML and 'href="/terms"' in server.LOGIN_HTML
 assert server.host_allowed("localhost:8800") and server.host_allowed(server.socket.gethostname() + ":8800") and not server.host_allowed("evil.example")
