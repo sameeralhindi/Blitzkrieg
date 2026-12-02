@@ -1,0 +1,9 @@
+services:
+  blitzkrieg:
+    image: ghcr.io/sameeralhindi/blitzkrieg:latest   # or: build: .
+    build: .
+    ports: ["8800:8800"]
+    volumes: ["blitzkrieg-data:/data"]
+    restart: unless-stopped
+volumes:
+  blitzkrieg-data:

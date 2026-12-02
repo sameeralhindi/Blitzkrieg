@@ -26,6 +26,12 @@ Add yourself as admin in Settings > Users so they can view but not edit.
 ## From source (any OS, needs Python 3.8+)
 `python server.py` then open http://localhost:8800. Windows: `start.bat`. Rebuild the exe with `build.bat`.
 
+## Run with Docker
+```
+docker run -d --name blitzkrieg -p 8800:8800 -v blitzkrieg-data:/data ghcr.io/sameeralhindi/blitzkrieg:latest
+```
+or `docker compose up -d` in this folder (builds the image from the `Dockerfile`). Open https://localhost:8800 (self-signed certificate) and create the admin account. Everything (database, certificates, keys) lives in the `/data` volume, set by the `BLITZKRIEG_DATA` environment variable: back it up. The image runs as a non-root user and pings with the container's `ping`. Notes: the container only sees the networks Docker gives it (on Linux, `network_mode: host` reaches your LAN directly); the Windows-only parts (tray, continuous ping window, startup installer) are not used.
+
 ## Security
 - **Sign-in:** passwords are stored salted and hashed (PBKDF2). New passwords need 8+ characters. 5 wrong passwords from one computer lock it out for 15 minutes. Sessions last 7 days and end on sign-out, password change or account removal.
 - **First run:** until the first admin account exists, only the Blitzkrieg PC itself can change anything. Other computers can only look.

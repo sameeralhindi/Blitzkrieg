@@ -9,8 +9,11 @@ from urllib.parse import parse_qs, urlparse
 
 VERSION = "2026.11.29.03"     # bump on every release; a newer exe replaces an older running copy
 FROZEN = getattr(sys, "frozen", False)
-HERE = os.path.dirname(sys.executable) if FROZEN else os.path.dirname(os.path.abspath(__file__))   # database lives here
-ASSETS = getattr(sys, "_MEIPASS", HERE)                                                             # bundled page + images
+HERE = os.path.dirname(sys.executable) if FROZEN else os.path.dirname(os.path.abspath(__file__))
+if os.environ.get("BLITZKRIEG_DATA"):                                                               # Docker: keep data on a volume
+    HERE = os.path.abspath(os.environ["BLITZKRIEG_DATA"])
+    os.makedirs(HERE, exist_ok=True)
+ASSETS = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))   # bundled page + images
 DB = os.path.join(HERE, "blitzkrieg.db")
 _old = os.path.join(HERE, "pingassist.db")
 if os.path.exists(_old) and not os.path.exists(DB):   # keep history from the PingAssist-era install
@@ -1885,7 +1888,7 @@ class H(BaseHTTPRequestHandler):
                 c.execute("INSERT INTO log VALUES(?,?)", (time.time(), ("Monitoring stopped" if body.get("paused") else "Monitoring started") + f" by {me}"))
                 return self.send({"ok": True})
             if u.path == "/api/cping":   # continuous ping in a console window on this PC
-                if not self.loopback():   # another PC: its browser opens the ping window there through a blitzping: link
+                if not WIN or not self.loopback():   # no console on a Linux server; another PC: its browser opens the ping window there through a blitzping: link
                     return self.send({"window": False})
                 r = c.execute("SELECT address FROM hosts WHERE id=?", (body.get("id"),)).fetchone()
                 if not r:

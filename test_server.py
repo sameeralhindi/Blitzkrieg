@@ -1,11 +1,17 @@
 """Self-check: python test_server.py  (uses a temp DB, pings 127.0.0.1, checks alarm logic + API)."""
 import json, os, tempfile, threading, time, urllib.error, urllib.request
 import server
+import subprocess, sys
 server.DB = os.path.join(tempfile.mkdtemp(), "t.db")
 server.init()
 assert server.ping("127.0.0.1") is not None, "loopback ping failed"
 assert server.ping("192.0.2.1", 300) is None, "TEST-NET should not answer"
 assert len(server.scan("127.0.0.1-1")) == 1
+
+_d = os.path.join(tempfile.mkdtemp(), "data")   # BLITZKRIEG_DATA moves the database, certificates and keys
+_o = subprocess.run([sys.executable, "-c", "import server;print(server.DB);print(server.CERT);print(server.QUIT_KEY_FILE)"],
+                    capture_output=True, text=True, env=dict(os.environ, BLITZKRIEG_DATA=_d), cwd=os.path.dirname(os.path.abspath(__file__))).stdout.splitlines()
+assert all(os.path.dirname(p) == os.path.abspath(_d) for p in _o[:3]) and os.path.isdir(_d), _o
 
 srv = server.ThreadingHTTPServer(("127.0.0.1", 0), server.H)
 threading.Thread(target=srv.serve_forever, daemon=True).start()
