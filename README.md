@@ -80,6 +80,8 @@ Dark mode: the View > Dark button, remembered per browser. Light is the default.
 
 Toolbar also has Export CSV (ping log of the selected host for the selected range).
 
+Latency heatmap: in Ping statistics, the Heatmap button shows the last 7 or 30 days (rows) by hour of day (columns), coloured by average RTT; cells with lost packets are outlined red, blank cells have no data, hover shows day, hour, average and loss. API: `/api/heatmap?id=&days=7|30&tz=` (tz = browser offset in minutes, as JS `getTimezoneOffset()`).
+
 Dashboard (Logs and statistics > Dashboard, `/dashboard`): Events (what went down and came back), Down now, and Disruptions: hosts ranked by lost pings (packet drops) for the last hour, 6 h, today, 7 or 30 days or one day, top 10/20/50/100 or any number up to 500, with sent, lost, loss %, outages, longest outage and last drop. Uptime tab: uptime % per host for 24 h, 7 d or 30 d (from the alarm log, counted from the host's first ping), with group averages, downtime and outages; sortable. The daily report shows the same uptime next to the reply rate. API: `/api/uptime?days=1|7|30[&grp=]`.
 
 Right-click a host, a group, a log row or empty space for a context menu (edit, enable/disable, delete, continuous ping (opens a ping window on the PC you are using; other PCs need a one-time setup file from the menu), copy address, open in browser, enable/disable whole group, copy table, theme, and so on).
