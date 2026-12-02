@@ -588,4 +588,13 @@ call("/api/settings", dict(status_page="0"), cookie=admin)
 call("/status", expect=404)
 call("/api/logout", {}, cookie=admin)
 call("/api/state", cookie=admin, expect=401)
+# Docker first admin: created at init from env vars, or a random password printed once
+_cmd = "import server,tempfile;server.DB=tempfile.mkdtemp()+'/x.db';server.init();print(server.auth_required())"
+_cwd = os.path.dirname(os.path.abspath(__file__))
+_p = subprocess.run([sys.executable, "-c", _cmd], capture_output=True, text=True, cwd=_cwd,
+                    env=dict(os.environ, BLITZKRIEG_DATA=os.path.join(tempfile.mkdtemp(), "d2"), BLITZKRIEG_ADMIN_USER="ops", BLITZKRIEG_ADMIN_PASSWORD="longenough1"))
+assert _p.stdout.strip().endswith("True") and "Password:" not in _p.stdout, _p
+_p = subprocess.run([sys.executable, "-c", _cmd], capture_output=True, text=True, cwd=_cwd,
+                    env=dict(os.environ, BLITZKRIEG_DATA=os.path.join(tempfile.mkdtemp(), "d3")))
+assert "User: admin  Password: " in _p.stdout and _p.stdout.strip().endswith("True"), _p
 print("ALL OK")

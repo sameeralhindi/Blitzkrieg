@@ -95,6 +95,20 @@ def init():
                 history_add(c, a["started"], "DOWN", h, "from the earlier alarm log")
                 if a["cleared"]:
                     history_add(c, a["cleared"], "UP", h, f"back after {fdur(a['cleared'] - a['started'])}", a["cleared"] - a["started"])
+        if os.environ.get("BLITZKRIEG_DATA") and not c.execute("SELECT 1 FROM users WHERE role IN ('admin','viewer')").fetchone():
+            # container: the browser is never on loopback, so create the first admin here (env vars, else a random password shown once in the logs)
+            user = os.environ.get("BLITZKRIEG_ADMIN_USER") or "admin"
+            pw = os.environ.get("BLITZKRIEG_ADMIN_PASSWORD") or ""
+            if not re.match(r"^[\w.@-]{2,32}$", user):
+                user = "admin"
+            shown = len(pw) < MIN_PW
+            if shown:
+                pw = secrets.token_urlsafe(12)
+            salt = secrets.token_hex(8)
+            c.execute("DELETE FROM users WHERE name=?", (user,))          # a leftover pending request with that name
+            c.execute("INSERT INTO users VALUES(?,?,?,?,?)", (user, salt, pw_hash(pw, salt), "admin", time.time()))
+            if shown:
+                print(f"First admin account created. User: {user}  Password: {pw}  (change it after signing in)", flush=True)
 
 
 def pw_hash(pw, salt):

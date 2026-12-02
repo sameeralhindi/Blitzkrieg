@@ -30,11 +30,11 @@ Add yourself as admin in Settings > Users so they can view but not edit.
 ```
 docker run -d --name blitzkrieg -p 8800:8800 -v blitzkrieg-data:/data ghcr.io/sameeralhindi/blitzkrieg:latest
 ```
-or `docker compose up -d` in this folder (builds the image from the `Dockerfile`). Open https://localhost:8800 (self-signed certificate) and create the admin account. Everything (database, certificates, keys) lives in the `/data` volume, set by the `BLITZKRIEG_DATA` environment variable: back it up. The image runs as a non-root user and pings with the container's `ping`. Notes: the container only sees the networks Docker gives it (on Linux, `network_mode: host` reaches your LAN directly); the Windows-only parts (tray, continuous ping window, startup installer) are not used.
+or `docker compose up -d` in this folder (builds the image from the `Dockerfile`). On first start the container creates the admin account: set `BLITZKRIEG_ADMIN_USER` and `BLITZKRIEG_ADMIN_PASSWORD` (8+ characters) with `-e`, or read the generated password from `docker logs blitzkrieg`. Then open https://localhost:8800 (self-signed certificate) and sign in. Everything (database, certificates, keys) lives in the `/data` volume, set by the `BLITZKRIEG_DATA` environment variable: back it up. The image runs as a non-root user and pings with the container's `ping`. Notes: the container only sees the networks Docker gives it (on Linux, `network_mode: host` reaches your LAN directly); the Windows-only parts (tray, continuous ping window, startup installer) are not used.
 
 ## Security
 - **Sign-in:** passwords are stored salted and hashed (PBKDF2). New passwords need 8+ characters. 5 wrong passwords from one computer lock it out for 15 minutes. Sessions last 7 days and end on sign-out, password change or account removal.
-- **First run:** until the first admin account exists, only the Blitzkrieg PC itself can change anything. Other computers can only look.
+- **First run:** until the first admin account exists, only the Blitzkrieg PC itself can change anything. Other computers can only look. (Docker creates the first admin at start, see above.)
 - **Web protection:** requests addressed to a foreign host name are refused (blocks DNS rebinding). Cross-site requests are refused. Standard security headers are set (no framing, strict content policy).
 - **Updates:** an update pulled from another PC is installed only if it is signed with the same **update key** (Updates dialog). Without a key nothing installs automatically. Manual install needs an admin.
 - **Network:** Settings > Network and safety > "Only this PC" makes Blitzkrieg reachable from this PC only. The firewall rule above only allows your local network.
