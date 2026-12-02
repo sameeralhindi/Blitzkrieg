@@ -10,7 +10,7 @@ Every release is built by GitHub Actions from the code in this repository, not o
 - **Build proof:** each release zip carries a signed GitHub attestation that links it to the exact commit and build. With the GitHub CLI: `gh attestation verify Blitzkrieg-windows.zip --repo sameeralhindi/Blitzkrieg`
 
 ## What Blitzkrieg does on your PC
-- Listens on port 8800, by default only for this PC. Other PCs can connect only if you turn that on in Settings.
+- Serves its web page on port 8800 over HTTPS, so coworkers on your network can open it. Everyone must sign in; the first account is the admin. To allow only this PC, set Settings > Network and safety > Listen to this PC only.
 - Stores hosts, ping history, logs and accounts in `blitzkrieg.db` next to the exe. Passwords are stored salted and hashed (PBKDF2).
 - Sends data out only for the alerts you set up (e-mail, Telegram, webhooks) and the update check.
 - Needs no admin rights.
