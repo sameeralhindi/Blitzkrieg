@@ -236,7 +236,10 @@ api("/api/settings", dict(webhooks=""))
 # disabling a host that is down closes its alarm instead of leaving it open forever
 dead2 = [h for h in api("/api/hosts") if h["name"] == "dead2"][0]
 api("/api/hosts", dict(dead2, enabled=0))
-time.sleep(1.5)
+for _ in range(40):                                                       # the monitor closes it on its next tick; slow CI runners need longer
+    time.sleep(0.5)
+    if not [h for h in api("/api/hosts") if h["name"] == "dead2"][0]["down_since"]:
+        break
 assert not [h for h in api("/api/hosts") if h["name"] == "dead2"][0]["down_since"]
 assert any(m.startswith("Alarm closed: dead2") for _, m in api("/api/log"))
 # the own-network guard only trusts an address that has answered before; a typo can never hold alarms forever
