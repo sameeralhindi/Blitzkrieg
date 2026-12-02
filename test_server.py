@@ -267,7 +267,7 @@ assert server.check_http("https://127.0.0.1:%d/" % _hsrv.server_address[1], 1000
 assert server.check_http("file:///etc/passwd", 1000) is None
 H = lambda **k: {**dict(name="x", address="127.0.0.1", interval=1), **k}
 for bad in (dict(check="tcp"), dict(check="tcp", port=0), dict(check="tcp", port=70000), dict(check="tcp", port="abc"),
-            dict(check="http", url="ftp://x"), dict(check="http", url=""), dict(check="http", url="http://"), dict(check="smtp")):
+            dict(check="http", url="ftp://x"), dict(check="http", url=""), dict(check="http", url="http://"), dict(check="http", url="http://[abc"), dict(check="smtp")):
     try:
         api("/api/hosts", H(**bad)); raise SystemExit(f"accepted {bad}")
     except urllib.error.HTTPError as e:
@@ -339,7 +339,11 @@ call("/api/users", dict(name="x", password="p"), cookie=admin, expect=400)   # n
 call("/api/users/delete", dict(name="boss"), cookie=admin, expect=400)       # cannot delete yourself
 viewer = call("/api/login", dict(user="wahaj", password="wahajpass1")).headers["Set-Cookie"].split(";")[0]
 assert json.loads(call("/api/state?since=0", cookie=viewer).read())["role"] == "viewer"
-call("/api/hosts", dict(address="10.9.9.9"), cookie=viewer, expect=403)      # viewer cannot change anything
+call("/api/hosts", dict(address="10.9.9.9"), cookie=viewer, expect=403)
+for _p in ("/api/hosts", "/api/state?since=0"):      # viewers never see URL paths, queries or credentials
+    _j = json.loads(call(_p, cookie=viewer).read()); _j = _j["hosts"] if isinstance(_j, dict) else _j
+    assert not any("/x" in h["url"] or "@" in h["url"] for h in _j) and any(h["url"] == _hb for h in _j), _p
+assert "/x" not in call("/api/hosts.csv", cookie=viewer).read().decode()      # viewer cannot change anything
 # group rename (admin only, merge onto existing) + sub-ms stats (Windows ICMP reports <1 ms as rtt 0)
 for n, g in (("ga", "Old"), ("gb", "Old"), ("gc", "Other")):
     call("/api/hosts", dict(name=n, address="192.0.2.9", grp=g, enabled=0), cookie=admin)

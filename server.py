@@ -422,10 +422,25 @@ def check_tcp(addr, port, timeout_ms):
         return None
     return (time.perf_counter() - t0) * 1000
 
+def split_url(url):
+    """urlsplit that returns None instead of raising on junk like 'http://[abc'."""
+    try:
+        return urllib.parse.urlsplit(str(url or "").strip())
+    except ValueError:
+        return None
+
+def show_url(url):
+    """Viewer-safe form of an HTTP check URL: scheme and host only (no path, query or credentials)."""
+    u = split_url(url)
+    try:
+        return f"{u.scheme}://{u.hostname}" + (f":{u.port}" if u.port else "") if u and u.hostname else ""
+    except ValueError:
+        return ""
+
 def check_http(url, timeout_ms, insecure=0):
     """Time to response headers in ms if status < 400, else None. Redirects are not followed (a 3xx is an answer)."""
-    u = urllib.parse.urlsplit(url)
-    if u.scheme not in ("http", "https") or not u.hostname:
+    u = split_url(url)
+    if not u or u.scheme not in ("http", "https") or not u.hostname:
         return None
     t0 = time.perf_counter()
     try:
@@ -451,8 +466,8 @@ def check_err(h):
     if k == "tcp" and not 1 <= h["port"] <= 65535:
         return "port must be 1-65535"
     if k == "http":
-        u = urllib.parse.urlsplit(str(h["url"] or "").strip())
-        if u.scheme not in ("http", "https") or not u.hostname:
+        u = split_url(h["url"])
+        if not u or u.scheme not in ("http", "https") or not u.hostname:
             return "url must start with http:// or https://"
     return ""
 
@@ -1399,10 +1414,11 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/api/hosts.csv":
                 cols = ["name", "address", "grp", "interval", "timeout", "size", "ttl", "fails", "fails_clear",
                         "alert_tray", "alert_sound", "alert_email", "alert_telegram", "alert_up", "enabled", "check", "port", "url", "insecure"]
+                admin = self.who()[1] == "admin"
                 buf = io.StringIO()
                 w = csv.writer(buf, lineterminator="\n")
                 w.writerow(["group" if k == "grp" else k for k in cols])
-                w.writerows([["" if h[k] is None else h[k] for k in cols] for h in c.execute("SELECT * FROM hosts ORDER BY grp,name,address")])
+                w.writerows([["" if h[k] is None else (h[k] if admin or k != "url" else show_url(h[k])) for k in cols] for h in c.execute("SELECT * FROM hosts ORDER BY grp,name,address")])
                 body = buf.getvalue().encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "text/csv")
@@ -1412,6 +1428,9 @@ class H(BaseHTTPRequestHandler):
                 return self.wfile.write(body)
             if u.path in ("/api/hosts", "/api/state"):
                 hosts = [dict(h) for h in c.execute("SELECT * FROM hosts ORDER BY grp,name,address")]
+                if self.who()[1] != "admin":
+                    for h in hosts:
+                        h["url"] = show_url(h["url"])
                 hour = time.time() - 3600
                 stats = {r["host_id"]: dict(r) for r in c.execute(
                     "SELECT host_id,COUNT(*) n,SUM(ok) ok,AVG(rtt) avg,MIN(rtt) mn,MAX(rtt) mx FROM pings WHERE ts>? GROUP BY +host_id", (hour,))}
@@ -1805,7 +1824,7 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/api/hosts":          # create or update
                 body = dict(body)
                 if body.get("check") == "http" and not str(body.get("address", "")).strip():
-                    body["address"] = urllib.parse.urlsplit(str(body.get("url", ""))).hostname or ""
+                    body["address"] = (split_url(body.get("url")) or urllib.parse.SplitResult("", "", "", "", "")).hostname or ""
                 if not str(body.get("address", "")).strip():
                     return self.send({"error": "address required"}, 400)
                 cols = ["address"] + list(HOST_DEFAULTS)
@@ -1830,7 +1849,8 @@ class H(BaseHTTPRequestHandler):
                     vals[i] = min(max(lo, int(float(vals[i] or 0))), 255 if k == "ttl" else 65500)
                 if body.get("id"):
                     prev = c.execute("SELECT address FROM hosts WHERE id=?", (body["id"],)).fetchone()
-                    c.execute(f"UPDATE hosts SET {','.join('"' + k + '"=?' for k in cols)} WHERE id=?", vals + [body["id"]])
+                    sets = ",".join(chr(34) + k + chr(34) + "=?" for k in cols)
+                    c.execute(f"UPDATE hosts SET {sets} WHERE id=?", vals + [body["id"]])
                     if prev and prev["address"] != vals[0]:
                         c.execute("UPDATE hosts SET found_name=NULL, found_all=NULL, found_src=NULL, found_ip=NULL, found_at=NULL WHERE id=?", (body["id"],))
                     c.execute("INSERT INTO log VALUES(?,?)", (time.time(), f"Host edited: {body.get('name') or body['address']} by {me}"))
