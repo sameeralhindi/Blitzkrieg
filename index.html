@@ -193,8 +193,7 @@ body.viewer .adm{display:none!important}body.viewer .tree input,body.viewer .hc 
  </div></fieldset>
  <fieldset id="fs_wh"><legend>Webhooks (Slack, Discord, Teams, other)</legend><div class="form">
   <label>URLs</label><textarea class="mono" id="s_webhooks" rows="3" style="grid-column:span 3;width:100%;box-sizing:border-box;color:var(--fg);background:var(--pane);border:1px solid var(--inb);border-radius:3px;padding:4px" placeholder="https://hooks.slack.com/services/...&#10;one URL per line, up to 10"></textarea>
-  <span class="c-mute" style="grid-column:span 3">Gets the same alerts and daily report as Telegram. Slack, Discord and Teams URLs are recognised; any other URL receives JSON {text, host, kind, ts, app}. Only admins can see these URLs.</span><button class="btn" id="b_testwh" onclick="saveSettings(false).then(r=>r.error?0:post('/api/testwebhook',{})).then(r=>r&&alert(r.ok?'Test sent to every webhook.':'Webhook failed:
-'+r.error))">Send test</button>
+  <span class="c-mute" style="grid-column:span 3">Gets the same alerts and daily report as Telegram. Slack, Discord and Teams URLs are recognised; any other URL receives JSON {text, host, kind, ts, app}. Only admins can see these URLs.</span><button class="btn" id="b_testwh" onclick="saveSettings(false).then(r=>r.error?0:post('/api/testwebhook',{})).then(r=>r&&alert(r.ok?'Test sent to every webhook.':'Webhook failed:\n'+r.error))">Send test</button>
  </div></fieldset>
  <fieldset id="fs_net"><legend>Network and safety</legend><div class="form">
   <label>Who can open Blitzkrieg</label><select id="s_listen"><option value="network">Everyone on the network (coworkers)</option><option value="local">Only this PC</option></select>
