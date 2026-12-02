@@ -13,6 +13,8 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    env:
+      SIGNPATH_ENABLED: ${{ secrets.SIGNPATH_API_TOKEN != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -28,6 +30,30 @@ jobs:
           --exclude-module numpy --exclude-module PIL._avif --exclude-module PIL.AvifImagePlugin
           --add-data "index.html;." --add-data "dashboard.html;." --add-data "logo.png;." --add-data "logo-64.png;."
           --add-data "logo-full.png;." --add-data "favicon.ico;." launcher.py
+      # Code signing through SignPath Foundation. Runs only once the SIGNPATH_API_TOKEN secret and
+      # SIGNPATH_ORGANIZATION_ID variable are set (after SignPath approves the project); until then builds stay unsigned.
+      - name: Upload unsigned exe for signing
+        id: unsigned
+        if: env.SIGNPATH_ENABLED == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned
+          path: dist/Blitzkrieg.exe
+      - name: Sign with SignPath
+        if: env.SIGNPATH_ENABLED == 'true'
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: Blitzkrieg
+          signing-policy-slug: release-signing
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed
+      - name: Use signed exe
+        if: env.SIGNPATH_ENABLED == 'true'
+        shell: pwsh
+        run: Copy-Item signed\Blitzkrieg.exe dist\Blitzkrieg.exe -Force
       - name: Package
         shell: pwsh
         run: |

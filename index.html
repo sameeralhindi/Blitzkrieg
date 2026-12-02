@@ -147,8 +147,8 @@ body.tree-open .tree{visibility:visible;transform:none}
  <fieldset><legend>Host</legend><div class="form">
   <label>Name</label><input id="f_name"><label>Group</label><input id="f_grp" value="Default">
   <label>Check</label><select id="f_check" onchange="chkUi()"><option value="ping">Ping</option><option value="tcp">TCP port</option><option value="http">HTTP(S)</option></select><label>Enabled</label><select id="f_enabled"><option value="1">Yes</option><option value="0">No</option></select>
-  <label>Address</label><input class="mono" id="f_address" placeholder="IP or hostname"><label class="ck_tcp">Port</label><input class="mono ck_tcp" id="f_port" type="number" min="1" max="65535" placeholder="1-65535">
-  <label class="ck_http">URL</label><input class="mono ck_http" id="f_url" placeholder="https://host/path" style="grid-column:span 2"><label class="ck_http"><input type="checkbox" id="f_insecure">Ignore certificate errors</label>
+  <label class="ck_addr">Address</label><input class="mono ck_addr" id="f_address" placeholder="IP or hostname"><label class="ck_tcp">Port</label><input class="mono ck_tcp" id="f_port" type="number" min="1" max="65535" placeholder="1-65535">
+  <label class="ck_http">URL</label><input class="mono ck_http" id="f_url" placeholder="https://host/path" style="grid-column:span 3"><label class="ck_http" style="grid-column:2/span 3;justify-self:start"><input type="checkbox" id="f_insecure">Ignore certificate errors</label>
  </div></fieldset>
  <fieldset><legend>Ping</legend><div class="form">
   <label>Interval, s</label><input class="mono" id="f_interval" type="number" min="1" value="5"><label>Timeout, ms</label><input class="mono" id="f_timeout" type="number" min="100" value="1000">
@@ -325,9 +325,9 @@ async function drawHeat(c,hid,seq){const d=await get(`/api/heatmap?id=${hid}&day
   for(let h=0;h<24;h++){const r=G[i*24+h],X=L+h*cw,Y=T+i*ch;
    if(!r){x.strokeRect(X+.5,Y+.5,cw-1,ch-1);continue}
    x.fillStyle=r[4]==null?C('chartgrid'):col(r[4]);x.fillRect(X,Y,cw-1,ch-1);
-   if(r[3]){x.fillStyle=C('down');x.globalAlpha=.3;x.fillRect(X,Y,cw-1,ch-1);x.globalAlpha=1;x.strokeStyle=C('down');x.lineWidth=2;x.strokeRect(X+1,Y+1,cw-3,ch-3);x.strokeStyle=C('chartgrid');x.lineWidth=1}}}
+   if(r[3]){const lp=r[3]/Math.max(1,r[2]);x.fillStyle=C('down');x.globalAlpha=Math.min(.65,.12+lp*5);x.fillRect(X,Y,cw-1,ch-1);x.globalAlpha=1;if(lp>=.05){x.strokeStyle=C('down');x.lineWidth=2;x.strokeRect(X+1,Y+1,cw-3,ch-3);x.strokeStyle=C('chartgrid');x.lineWidth=1}}}}   // tint grows with loss; outline only at 5%+ so a slightly lossy link doesn't paint everything red
  const lw=Math.min(160,W-L-R),g=x.createLinearGradient(L,0,L+lw,0);g.addColorStop(0,col(0));g.addColorStop(1,col(mx));x.fillStyle=g;x.fillRect(L,H-B+6,lw,8);
- x.fillStyle=C('chartaxis');x.textAlign='left';x.fillText(`0 - ${ms(mx)} ms avg RTT; red = packet loss; blank = no data`,L+lw+8,H-B+14);
+ x.fillStyle=C('chartaxis');x.textAlign='left';x.fillText(`0 - ${ms(mx)} ms avg RTT; red tint = packet loss, outlined at 5%+; blank = no data`,L+lw+8,H-B+14);
  $('#tabinfo').textContent=`${sel.name||sel.address} · last ${d.days} days by hour of day`;
  $('#statsrows').innerHTML='<span class="c-mute">Heatmap: hover a cell.</span>';
  c.onmousemove=e=>{const b=c.getBoundingClientRect(),h=Math.floor((e.clientX-b.left-L)/cw),i=Math.floor((e.clientY-b.top-T)/ch);
@@ -413,7 +413,7 @@ document.addEventListener('dragover',e=>{if(dragId==null)return;const t=dropTarg
 document.addEventListener('drop',e=>{if(dragId==null)return;const t=dropTarget(e);if(!t)return;e.preventDefault();const h=hosts.find(x=>x.id===dragId);if(h)moveHost(h,t.g)});window.addEventListener('blur',hideMenu);window.addEventListener('resize',hideMenu);
 async function togglePause(){if(me.role==='viewer')return;await post('/api/pause',{paused:$('#b_pause').textContent==='Stop'});load()}
 const FIELDS=['name','address','grp','check','port','url','interval','timeout','size','fails','fails_clear','ttl','enabled'],CHK=['insecure','alert_tray','alert_sound','alert_email','alert_telegram','alert_up'];
-function chkUi(){const k=$('#f_check').value;document.querySelectorAll('.ck_tcp').forEach(e=>e.style.display=k==='tcp'?'':'none');document.querySelectorAll('.ck_http').forEach(e=>e.style.display=k==='http'?'':'none');}
+function chkUi(){const k=$('#f_check').value;document.querySelectorAll('.ck_tcp').forEach(e=>e.style.display=k==='tcp'?'':'none');document.querySelectorAll('.ck_http').forEach(e=>e.style.display=k==='http'?'':'none');document.querySelectorAll('.ck_addr').forEach(e=>e.style.display=k==='http'?'none':'');}
 function newHost(addr){if(me.role==='viewer')return;editing=null;$('#h_ttl').textContent='Add host';FIELDS.forEach(k=>$('#f_'+k).value={interval:5,timeout:1000,size:32,fails:3,fails_clear:1,ttl:128,grp:'Default',enabled:1,check:'ping'}[k]??'');CHK.forEach(k=>$('#f_'+k).checked=k!=='alert_email'&&k!=='insecure');if(addr)$('#f_address').value=addr;chkUi();$('#d_host').classList.add('on');$('#f_name').focus()}
 function editHost(h){if(!h||me.role==='viewer')return;editing=h.id;$('#h_ttl').textContent='Edit host: '+(h.name||h.address);FIELDS.forEach(k=>$('#f_'+k).value=h[k]||(k==='check'?'ping':k==='port'||k==='url'?'':h[k]));CHK.forEach(k=>$('#f_'+k).checked=!!h[k]);chkUi();$('#d_host').classList.add('on')}
 async function saveHost(){const b={id:editing};FIELDS.forEach(k=>{const v=$('#f_'+k).value;b[k]=['name','address','grp','check','url'].includes(k)?v.trim():+v});CHK.forEach(k=>b[k]=$('#f_'+k).checked?1:0);if(!b.address&&b.check!=='http')return alert('Address is required.');if(!b.grp)b.grp='Default';const r=await post('/api/hosts',b);if(r.error)return alert(r.error);closeDlg('d_host');load()}

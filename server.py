@@ -7,7 +7,7 @@ from email.message import EmailMessage
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = "2026.11.29.03"     # bump on every release; a newer exe replaces an older running copy
+VERSION = "2026.12.02.01"     # bump on every release; a newer exe replaces an older running copy
 FROZEN = getattr(sys, "frozen", False)
 HERE = os.path.dirname(sys.executable) if FROZEN else os.path.dirname(os.path.abspath(__file__))
 if os.environ.get("BLITZKRIEG_DATA"):                                                               # Docker: keep data on a volume
