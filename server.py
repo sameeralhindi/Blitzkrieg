@@ -7,7 +7,7 @@ from email.message import EmailMessage
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = "2026.12.02.01"     # bump on every release; a newer exe replaces an older running copy
+VERSION = "2026.12.02.02"     # bump on every release; a newer exe replaces an older running copy
 FROZEN = getattr(sys, "frozen", False)
 HERE = os.path.dirname(sys.executable) if FROZEN else os.path.dirname(os.path.abspath(__file__))
 if os.environ.get("BLITZKRIEG_DATA"):                                                               # Docker: keep data on a volume
@@ -1259,7 +1259,7 @@ label{display:block;font-size:12px;color:var(--mute);margin:0 0 3px}input{width:
 <div class="row"><label style="margin:0;color:inherit"><input type="checkbox" onclick="document.querySelectorAll('input[type=password],input.pw').forEach(i=>{i.type=this.checked?'text':'password';i.classList.add('pw')})">Show password</label><span class="caps" id="caps">Caps Lock is on</span></div>
 <button class="go" id="b">Sign in</button><div class="msg" id="m"></div></form>
 <div class="hint" id="h">Forgot your password? Ask an admin to reset it.</div></div>
-<div class="credit">Created by Sameer Alhindi · <a href="/terms">Terms and Conditions</a></div>
+<div class="credit">Created by Sameer Alhindi &amp; Mohammad Wahaj · <a href="/terms">Terms and Conditions</a></div>
 <script>let M=1;const $=i=>document.getElementById(i);
 function mode(n){M=n;$('t1').classList.toggle('on',n===1);$('t2').classList.toggle('on',n===2);$('cw').style.display=n===2?'':'none';$('b').textContent=n===1?'Sign in':'Send request';
  $('p').autocomplete=n===1?'current-password':'new-password';$('h').textContent=n===1?'Forgot your password? Ask an admin to reset it.':'An admin approves new accounts in Users. You can sign in once approved.';$('m').textContent='';$('u').focus()}
@@ -1286,7 +1286,7 @@ body{margin:0;background:var(--bg);font:13px/1.55 "Segoe UI",system-ui,sans-seri
 <h2>4. Your data stays on this PC</h2><p>Hosts, ping history, logs and user accounts are stored on the PC running Blitzkrieg. They are not sent anywhere, except the alerts and reports you configure to be sent by e-mail or Telegram.</p>
 <h2>5. No liability</h2><p>The author is not liable for missed or late alerts, downtime, or any damages from using Blitzkrieg.</p>
 <h2>6. Changes</h2><p>These terms may be updated with new versions of Blitzkrieg.</p>
-<p class="mute" style="margin-top:18px">Copyright (c) 2026 Sameer Alhindi. Released under the MIT License.<br>Created by Sameer Alhindi · <a href="/">Back to Blitzkrieg</a></p></div></body></html>""".replace("VERSION", VERSION, 1)
+<p class="mute" style="margin-top:18px">Copyright (c) 2026 Sameer Alhindi. Released under the MIT License.<br>Created by Sameer Alhindi &amp; Mohammad Wahaj · <a href="/">Back to Blitzkrieg</a></p></div></body></html>""".replace("VERSION", VERSION, 1)
 
 
 # ---------- HTTP ----------

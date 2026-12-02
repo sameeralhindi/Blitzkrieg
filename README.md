@@ -132,6 +132,6 @@ Port 465 uses SSL, anything else uses STARTTLS when the server offers it. "To" a
 - `test_server.py` self-check: `python test_server.py` prints ALL OK
 
 ## Terms and credits
-Created by Sameer Alhindi. Copyright (c) 2026 Sameer Alhindi. Released under the [MIT License](LICENSE).
+Created by Sameer Alhindi & Mohammad Wahaj. Copyright (c) 2026 Sameer Alhindi. Released under the [MIT License](LICENSE).
 
 Terms and Conditions: open `/terms` on any Blitzkrieg (linked from the sign-in page, the dashboard footer and Service > About). In short: provided as is, without warranty; only for networks and devices you are authorized to monitor; your data stays on the PC running it except the e-mail and Telegram alerts you configure.
