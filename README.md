@@ -77,6 +77,7 @@ Hosts > Import CSV: choose a file or paste. Columns, header optional: `name,addr
 3. Alerts: SMTP and Telegram. Settings: daily report hour, history retention, users (see Users and login).
 
 Dark mode: the View > Dark button, remembered per browser. Light is the default.
+Phones: below 800 px wide the toolbar scrolls sideways, the group/host tree becomes a drawer behind the Hosts button, the host column stays pinned while the table scrolls, and dialogs, tabs and buttons resize for touch.
 
 Toolbar also has Export CSV (ping log of the selected host for the selected range).
 

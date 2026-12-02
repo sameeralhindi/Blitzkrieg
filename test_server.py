@@ -130,6 +130,9 @@ assert b'data-v="up"' in urllib.request.urlopen(base + "/dashboard").read()
 
 assert b"Sameer Alhindi" in urllib.request.urlopen(base + "/terms").read()
 assert "Created by Sameer Alhindi" in server.LOGIN_HTML and 'href="/terms"' in server.LOGIN_HTML
+for f in ("index.html", "dashboard.html"):  # mobile layout present
+    assert "max-width:" in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), f), encoding="utf-8").read() and "viewport" in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), f), encoding="utf-8").read()
+assert "max-width:calc(100vw - 32px)" in server.LOGIN_HTML
 assert server.host_allowed("localhost:8800") and server.host_allowed(server.socket.gethostname() + ":8800") and not server.host_allowed("evil.example")
 # alerts are queued, retried while the mail server is down, then delivered in one go
 import socket as _s

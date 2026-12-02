@@ -1226,12 +1226,12 @@ LOGIN_HTML = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta
 :root[data-theme=dark]{--bg:#0e1420;--card:#121a27;--line:#243247;--inb:#2d3b52;--fg:#dde5f0;--mute:#8595aa;--acc:#36a3ff;--bad:#ff5c5c;--good:#2ee38a}
 body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--bg);font:13px "Segoe UI",system-ui,sans-serif;color:var(--fg)}
 .credit{margin-top:14px;font-size:12px;color:var(--mute)}.credit a{color:var(--acc)}
-.c{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:26px 30px 22px;width:330px;box-shadow:0 12px 40px #0002}.top{text-align:center}.top img{width:64px;height:64px}.top h1{font-size:12px;letter-spacing:.16em;margin:6px 0 16px}
+.c{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:26px 30px 22px;width:330px;max-width:calc(100vw - 32px);box-sizing:border-box;box-shadow:0 12px 40px #0002}.top{text-align:center}.top img{width:64px;height:64px}.top h1{font-size:12px;letter-spacing:.16em;margin:6px 0 16px}
 .tabs{display:flex;border-bottom:1px solid var(--line);margin-bottom:14px}.tabs button{flex:1;background:none;border:0;border-bottom:2px solid transparent;padding:7px;font:inherit;color:var(--mute);cursor:pointer}.tabs button.on{color:var(--fg);border-bottom-color:var(--acc)}
 label{display:block;font-size:12px;color:var(--mute);margin:0 0 3px}input{width:100%;box-sizing:border-box;font:inherit;padding:8px 10px;background:var(--card);color:var(--fg);border:1px solid var(--inb);border-radius:3px;margin-bottom:10px}input:focus{outline:2px solid var(--acc);outline-offset:-1px}
 .row{display:flex;justify-content:space-between;align-items:center;margin:-4px 0 12px;font-size:12px;color:var(--mute)}.row input{width:auto;margin:0 4px 0 0;vertical-align:-2px}
 .go{width:100%;font:inherit;font-weight:600;padding:9px;background:var(--acc);color:#fff;border:0;border-radius:3px;cursor:pointer}.go:disabled{opacity:.6}
-.msg{min-height:18px;margin-top:10px;font-size:12px}.bad{color:var(--bad)}.good{color:var(--good)}.hint{color:var(--mute);font-size:12px;margin-top:12px;text-align:center}.caps{color:var(--bad);display:none}</style>
+.tabs button{min-height:36px}@media(max-width:400px){.c{padding:20px 16px}}.msg{min-height:18px;margin-top:10px;font-size:12px}.bad{color:var(--bad)}.good{color:var(--good)}.hint{color:var(--mute);font-size:12px;margin-top:12px;text-align:center}.caps{color:var(--bad);display:none}</style>
 <script>try{if(localStorage.getItem('theme')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}</script></head>
 <body><div class="c"><div class="top"><img src="/logo.png?v=2" alt=""><h1>BLITZKRIEG</h1></div>
 <div class="tabs"><button id="t1" class="on" onclick="mode(1)">Sign in</button><button id="t2" onclick="mode(2)">Request access</button></div>

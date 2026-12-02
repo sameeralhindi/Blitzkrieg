@@ -41,6 +41,7 @@ table{border-collapse:collapse;width:100%}
 th{position:sticky;top:0;background:var(--head);border-bottom:1px solid var(--line);border-right:1px solid var(--line2);text-align:left;font-weight:600;padding:4px 8px;white-space:nowrap;color:var(--mute);font-size:11px;text-transform:uppercase;letter-spacing:.04em;z-index:1}
 td{padding:3px 8px;border-bottom:1px solid var(--line2);border-right:1px solid var(--line2);white-space:nowrap;font-family:var(--mono)}
 td.t{font-family:"Segoe UI",system-ui,sans-serif}td.r{text-align:right}
+tr.row td:first-child,th:first-child{position:sticky;left:0;max-width:45vw;overflow:hidden;text-overflow:ellipsis}tr.row td:first-child{background:var(--pane);z-index:1}th:first-child{z-index:2}
 tr.row{cursor:default}tr.row td{transition:background .12s}tr.row:hover td{background:var(--hover)}tr.row.sel td{background:var(--sel)}tr.row.sel td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
 tr.ghead td{background:var(--ghead);font-family:"Segoe UI",system-ui,sans-serif;font-weight:600;color:var(--fg);border-right:0}
 .st{display:inline-block;width:8px;height:8px;margin-right:6px;vertical-align:0;border-radius:50%}
@@ -87,10 +88,27 @@ body.viewer .adm{display:none!important}body.viewer .tree input,body.viewer .hc 
 .cm div{padding:5px 14px 5px 12px;cursor:default;display:flex;justify-content:space-between;gap:24px;white-space:nowrap}.cm div:hover{background:var(--sel)}.cm div.dis{color:var(--mute);pointer-events:none}
 .cm div span:last-child{color:var(--mute);font-family:var(--mono);font-size:11px}.cm hr{border:0;border-top:1px solid var(--line2);margin:4px 0}.cm b{display:block;padding:3px 12px;color:var(--mute);font-weight:600;font-size:11px}
 .split{flex:none;position:relative;z-index:3;touch-action:none;transition:background .12s}.split:hover,.split.on{background:var(--acc)}.split.v{width:5px;margin:0 -2px 0 -3px;cursor:col-resize}.split.h{height:5px;margin:-3px 0 -2px;cursor:row-resize}
-@media(max-width:800px){.tree{display:none}.chartbox .stats{display:none}.split.v{display:none}}
+.mhosts{display:none}
+@media(max-width:800px){
+.chartbox .stats,.split{display:none}
+.rib{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch}.rg{flex:none}.mhosts{display:flex}
+.tb,.tabs button,.btn,.range button{min-height:36px}.tb{padding:3px 9px}.tabs button{padding:5px 12px}
+input:not([type=checkbox]):not([type=radio]),select{min-height:36px;font-size:16px}
+.tree{position:fixed;left:0;top:0;bottom:0;z-index:6;width:80vw!important;max-width:320px;visibility:hidden;transform:translateX(-100%);transition:transform .15s,visibility .15s;box-shadow:4px 0 24px #0005}
+body.tree-open .tree{visibility:visible;transform:none}
+.tree .g,.tree .h{min-height:36px}
+.bottom{height:40vh!important;min-height:120px}
+.tabs{overflow-x:auto}.tabs>*{flex:none}.tabs>.sp{flex:1 0 8px}
+.scanrow{flex-wrap:wrap}#scanrange{flex:1 1 200px;width:auto!important}
+.statbar{overflow-x:auto;white-space:nowrap}.statbar>*{flex:none}
+.dlg{min-width:0!important;width:94vw;max-height:94vh;display:flex;flex-direction:column}.dlg .body{overflow:auto;min-height:0}
+.form{grid-template-columns:1fr}.form>*{grid-column:auto!important}
+.cm div{padding:9px 14px 9px 12px}.setupbar{flex-wrap:wrap}
+}
 </style></head><body>
 <div class="rib">
  <div class="rg brand"><img src="/logo.png?v=2" alt="" width="34" height="34"><div class="bname">BLITZKRIEG</div></div>
+ <div class="rg mhosts"><div class="btns"><button class="tb big" onclick="document.body.classList.toggle('tree-open')">Hosts</button></div><div class="cap">Groups</div></div>
  <div class="rg"><div class="btns"><button class="tb big adm" id="b_pause" onclick="togglePause()">Stop</button></div><div class="cap">Ping</div></div>
  <div class="rg"><div class="btns"><button class="tb adm" onclick="newHost()">Add host</button><button class="tb adm" id="b_edit" disabled onclick="editHost(sel)">Edit</button><button class="tb adm" id="b_del" disabled onclick="delHost(sel)">Delete</button><button class="tb" onclick="tab('scan')">Scanner</button><button class="tb adm" title="Import hosts from a CSV file" onclick="openImport()">Import</button><button class="tb" title="Export the host list as CSV" onclick="location.href='/api/hosts.csv'">Export</button></div><div class="cap">Hosts</div></div>
  <div class="rg"><div class="btns"><button class="tb" title="Live event dashboard: what went down and up, with exact times, names and IPs" onclick="window.open('/dashboard','_blank')">Dashboard</button><button class="tb" onclick="tab('events')">Activity</button><button class="tb" onclick="tab('alarm')">Alarm log</button><button class="tb" onclick="tab('ping')">Ping log</button><button class="tb" title="Ping statistics" onclick="tab('stats')">Statistics</button></div><div class="cap">Logs and statistics</div></div>
@@ -461,5 +479,6 @@ for(const k in SPL){let v=null;try{v=localStorage.getItem('size_'+k)}catch(x){}i
 document.addEventListener('pointerdown',e=>{const sp=e.target.closest&&e.target.closest('.split');if(!sp||e.button)return;e.preventDefault();const k=sp.dataset.s,[s,p,dir]=SPL[k],w=p==='width',a0=w?e.clientX:e.clientY,s0=$(s).getBoundingClientRect()[p];
  sp.classList.add('on');sp.setPointerCapture(e.pointerId);sp.onpointermove=ev=>setSize(k,s0+dir*((w?ev.clientX:ev.clientY)-a0));
  sp.onpointerup=sp.onpointercancel=()=>{sp.onpointermove=sp.onpointerup=sp.onpointercancel=null;sp.classList.remove('on');setSize(k,$(s).getBoundingClientRect()[p],1);if(curTab==='stats')drawChart()}});
+document.addEventListener('click',e=>{const t=e.target;if(t.closest&&!t.closest('.mhosts')&&(!t.closest('.tree')||t.closest('.h,.g[data-g]')&&!t.closest('.tw,input')))document.body.classList.remove('tree-open')});
 document.addEventListener('dblclick',e=>{const sp=e.target.closest&&e.target.closest('.split');if(sp){setSize(sp.dataset.s,null,1);if(curTab==='stats')drawChart()}});
 </script></body></html>
