@@ -207,7 +207,7 @@ body.tree-open .tree{visibility:visible;transform:none}
   <label>Hosts</label><span class="row"><select id="r_scope" onchange="ruleForm()"><option value="all">All hosts</option><option value="group">One group</option><option value="host">One host</option></select><select id="r_sv"></select></span>
   <label>How</label><select id="r_ch" onchange="ruleForm()"><option value="mail">E-mail</option><option value="tg">Telegram</option><option value="wh">Webhooks</option><option value="push">Phone push (ntfy)</option></select>
   <label id="r_tl">To</label><input class="mono" id="r_target">
-  <label>Notify when down for at least</label><span class="row"><select id="r_delay" onchange="ruleForm()"></select><input id="r_dc" type="number" min="0" max="1440" style="width:80px"><span class="c-mute">min</span></span>
+  <label>Notify when down for at least</label><span class="row"><select id="r_delay" onchange="ruleForm()"></select><input id="r_dc" type="number" min="0" max="1440" style="width:80px"><span class="c-mute" id="r_dcu">min</span></span>
   <label>Repeat while still down every</label><select id="r_repeat"></select>
   <label></label><label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="r_up" style="width:auto">Notify when back up</label>
   <label></label><label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="r_en" style="width:auto">Enabled</label>
@@ -479,7 +479,7 @@ async function loadRules(){rules=await get('/api/rules');if(!Array.isArray(rules
 function ruleForm(){const sc=$('#r_scope').value,ch=$('#r_ch').value;$('#r_sv').style.display=sc==='all'?'none':'';
  if($('#r_sv').dataset.sc!==sc){$('#r_sv').dataset.sc=sc;$('#r_sv').innerHTML=sc==='group'?groups().map(g=>`<option value="${esc(g)}">${esc(g)}</option>`).join(''):hosts.map(h=>`<option value="${h.id}">${esc(h.name||h.address)}</option>`).join('')}
  $('#r_target').style.display=$('#r_tl').style.display=ch==='wh'?'none':'';$('#r_tl').textContent=ch==='mail'?'To (empty = the Alerts e-mail address)':ch==='tg'?'Chat id (empty = the Alerts chat id)':'ntfy topic URL';
- $('#r_target').placeholder=ch==='push'?'https://ntfy.sh/my-topic':ch==='mail'?'a@x.com, b@x.com':'-100123456';$('#r_dc').style.display=$('#r_delay').value==='c'?'':'none'}
+ $('#r_target').placeholder=ch==='push'?'https://ntfy.sh/my-topic':ch==='mail'?'a@x.com, b@x.com':'-100123456';$('#r_dc').style.display=$('#r_dcu').style.display=$('#r_delay').value==='c'?'':'none'}
 function editRule(r){r=r||{enabled:1,scope:'all',channel:'mail',target:'',delay:5,repeat:0,notify_up:1,name:''};ruleId=r.id||null;
  $('#r_delay').innerHTML=DLY.map(d=>`<option value="${d}">${d?d+' min':'0 (immediately)'}</option>`).join('')+'<option value="c">Custom…</option>';$('#r_repeat').innerHTML=RPT.map(d=>`<option value="${d}">${d?d+' min':'no repeat'}</option>`).join('');
  $('#r_name').value=r.name;$('#r_scope').value=r.scope;$('#r_sv').dataset.sc='';$('#r_ch').value=r.channel;ruleForm();$('#r_sv').value=r.scope_val||$('#r_sv').value;$('#r_target').value=r.target;

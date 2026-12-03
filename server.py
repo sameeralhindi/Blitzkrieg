@@ -7,7 +7,7 @@ from email.message import EmailMessage
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = "2026.12.02.02"     # bump on every release; a newer exe replaces an older running copy
+VERSION = "2026.12.03.01"     # bump on every release; a newer exe replaces an older running copy
 FROZEN = getattr(sys, "frozen", False)
 HERE = os.path.dirname(sys.executable) if FROZEN else os.path.dirname(os.path.abspath(__file__))
 if os.environ.get("BLITZKRIEG_DATA"):                                                               # Docker: keep data on a volume
@@ -1014,6 +1014,8 @@ def mins(sec):
 def rules_tick(now=None):
     """Delayed / repeated / targeted alerts. alert_sent (alarm, rule) is the memory, so a restart never re-sends or skips."""
     now = now or time.time()
+    if setting("paused") == "1":      # monitoring stopped: open alarms are frozen, so "still down" would be a guess
+        return
     with db() as c:
         rules = {r["id"]: r for r in c.execute("SELECT * FROM alert_rules WHERE enabled=1")}
         c.execute("DELETE FROM alert_sent WHERE alarm_id NOT IN (SELECT id FROM alarms) OR rule_id NOT IN (SELECT id FROM alert_rules)")
