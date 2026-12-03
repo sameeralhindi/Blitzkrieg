@@ -780,7 +780,7 @@ def clean_rule(b, c):
     """Validate an alert rule from the admin form -> (row dict, error)."""
     def num(k, lo, hi):
         v = b.get(k, 0)
-        return int(v) if isinstance(v, (int, str)) and not isinstance(v, bool) and str(v).strip().isdigit() and lo <= int(v) <= hi else None
+        return int(v) if isinstance(v, (int, str)) and not isinstance(v, bool) and re.fullmatch(r"\d{1,6}", str(v).strip()) and lo <= int(v) <= hi else None
     r = dict(enabled=int(bool(b.get("enabled", 1))), name=str(b.get("name") or "").strip()[:80], scope=b.get("scope"), scope_val="",
              channel=b.get("channel"), target=str(b.get("target") or "").strip(), notify_up=int(bool(b.get("notify_up", 1))))
     if r["scope"] not in ("all", "group", "host"):
@@ -791,7 +791,7 @@ def clean_rule(b, c):
             return None, "Pick a group"
         r["scope_val"] = sv
     elif r["scope"] == "host":
-        if not sv.isdigit() or not c.execute("SELECT 1 FROM hosts WHERE id=?", (int(sv),)).fetchone():
+        if not re.fullmatch(r"\d{1,9}", sv) or not c.execute("SELECT 1 FROM hosts WHERE id=?", (int(sv),)).fetchone():
             return None, "Pick a host"
         r["scope_val"] = sv
     if r["channel"] not in ("mail", "tg", "wh", "push"):
@@ -1017,14 +1017,15 @@ def rules_tick(now=None):
     with db() as c:
         rules = {r["id"]: r for r in c.execute("SELECT * FROM alert_rules WHERE enabled=1")}
         c.execute("DELETE FROM alert_sent WHERE alarm_id NOT IN (SELECT id FROM alarms) OR rule_id NOT IN (SELECT id FROM alert_rules)")
-        if not rules:
+        if not rules:      # no stale "back UP" later if a rule is switched on again
+            c.execute("DELETE FROM alert_sent WHERE alarm_id IN (SELECT id FROM alarms WHERE cleared IS NOT NULL)")
             return
         sent = {(r["alarm_id"], r["rule_id"]): r["last"] for r in c.execute("SELECT * FROM alert_sent")}
         for a in c.execute("SELECT a.id aid, a.started, a.cleared, h.* FROM alarms a JOIN hosts h ON h.id=a.host_id WHERE a.cleared IS NULL OR a.id IN (SELECT alarm_id FROM alert_sent)").fetchall():
             name = disp(a) + (f" ({host_ip(a)})" if host_ip(a) not in ("", disp(a)) else "")
             if a["cleared"] is not None:                     # back up: only to rules whose down alert went out for this alarm
                 for r in rules.values():
-                    if (a["aid"], r["id"]) in sent and r["notify_up"] and rule_hit(r, a):
+                    if (a["aid"], r["id"]) in sent and r["notify_up"] and a["enabled"] and rule_hit(r, a):
                         rule_queue(c, r, "UP", disp(a), f"{name} is back UP after {mins(a['cleared'] - a['started'])}")
                 c.execute("DELETE FROM alert_sent WHERE alarm_id=?", (a["aid"],))
                 continue

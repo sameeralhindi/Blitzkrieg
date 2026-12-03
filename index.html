@@ -201,7 +201,7 @@ body.tree-open .tree{visibility:visible;transform:none}
   <p class="sub" style="margin:8px 0 0" id="up_tip"></p>
   <p class="sub" style="margin:4px 0 0">Safety: an update from another PC is installed only if it is signed with the same update key. Type the same key here and on the PC it comes from. Without a key nothing is installed automatically.</p></fieldset>
 </div><div class="foot"><button class="btn" onclick="closeDlg('d_upd')">Close</button></div></div></div>
-<div class="scrim" id="d_rule"><div class="dlg" style="min-width:420px"><div class="ttl">Alert rule</div><div class="body">
+<div class="scrim" id="d_rule" style="z-index:6"><div class="dlg" style="min-width:420px"><div class="ttl">Alert rule</div><div class="body">
  <div class="form" style="grid-template-columns:max-content 1fr">
   <label>Name</label><input id="r_name" placeholder="optional">
   <label>Hosts</label><span class="row"><select id="r_scope" onchange="ruleForm()"><option value="all">All hosts</option><option value="group">One group</option><option value="host">One host</option></select><select id="r_sv"></select></span>

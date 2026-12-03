@@ -281,12 +281,13 @@ assert [x[1] for x in rbox()] == ["rA", "rB", "rA"] and "5 min" in rbox()[2][2],
 # back up: only rules that sent a down alert; a rule that never fired stays quiet
 rq("DELETE FROM outbox")
 r3 = api("/api/rules", dict(R, delay=1440, name="never"))["id"]
+rq("UPDATE hosts SET enabled=1 WHERE id=901")                  # recovered normally -> UP; host still disabled (alarm closed by disabling) -> no UP
 rq("UPDATE alarms SET cleared=? WHERE id=9001", T0 + 720)
 rq("UPDATE alarms SET cleared=? WHERE id=9002", T0 + 721)
 server.rules_tick(T0 + 730)
-assert [(x[0], x[1], x[2]) for x in rbox()] == [("UP", "rA", "rA (10.99.0.1) is back UP after 12 min"), ("UP", "rB", "rB (10.99.0.2) is back UP after 12 min")], rbox()
+assert [(x[0], x[1], x[2]) for x in rbox()] == [("UP", "rB", "rB (10.99.0.2) is back UP after 12 min")], rbox()
 server.rules_tick(T0 + 800)
-assert len(rbox()) == 2 and not rq("SELECT 1 FROM alert_sent")           # no second UP
+assert len(rbox()) == 1 and not rq("SELECT 1 FROM alert_sent")           # no second UP
 # an alarm that cleared before the delay: no down, no up
 rq("DELETE FROM outbox")
 rq("INSERT INTO alarms(id,host_id,started,cleared) VALUES(9003,900,?,?)", T0, T0 + 60)
