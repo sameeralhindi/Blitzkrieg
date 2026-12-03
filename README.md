@@ -2,7 +2,24 @@
 
 <p align="center"><img src="logo-readme.png" alt="Blitzkrieg" width="420"></p>
 
-Continuous ping monitor for the network team. Same job as Ping Assist Pro: a host list in groups, IP range scanner, per-host ping settings, popup/sound/email alarms, alarm log, ping log, statistics with graph, daily email report. One Python file, no install, free and open source (MIT License). Anyone on the LAN can open it in a browser.
+<p align="center"><b>Free, open-source ping and uptime monitor for network teams.</b><br>Know the moment a switch, router, server or branch link drops, and for how long.</p>
+
+<p align="center">
+<a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/sameeralhindi/Blitzkrieg?label=download" alt="Latest release"></a>
+<a href="../../releases"><img src="https://img.shields.io/github/downloads/sameeralhindi/Blitzkrieg/total" alt="Downloads"></a>
+<a href="LICENSE"><img src="https://img.shields.io/github/license/sameeralhindi/Blitzkrieg" alt="MIT License"></a>
+<a href="../../stargazers"><img src="https://img.shields.io/github/stars/sameeralhindi/Blitzkrieg?style=social" alt="Stars"></a>
+</p>
+
+- **Live view of every host** in groups: response time, packet loss, history, statistics and a latency heatmap
+- **Ping, TCP port and website checks**
+- **Alerts your way:** popup, sound, e-mail, Telegram, Teams/Slack/Discord webhooks and phone push (ntfy), each with its own "down for X minutes" delay, repeats and back-up messages
+- **Uptime %, outage ranking and a public status page** (names only, never IPs)
+- **Team ready:** web UI on your LAN, admin/viewer accounts, HTTPS, daily e-mail report
+- **Runs anywhere:** one Windows exe with a tray icon, or Docker on Linux / NAS
+- **Verifiable downloads:** built by GitHub Actions with checksums and build attestations
+
+Same job as Ping Assist Pro, free and open source (MIT License). If Blitzkrieg helps your team, a star helps others find it.
 
 ## Screenshots
 ![Main window: hosts in groups, live ping, history and statistics](screenshots/main.png)
