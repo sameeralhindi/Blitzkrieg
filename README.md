@@ -11,13 +11,17 @@
 <a href="../../stargazers"><img src="https://img.shields.io/github/stars/sameeralhindi/Blitzkrieg?style=social" alt="Stars"></a>
 </p>
 
-- **Live view of every host** in groups: response time, packet loss, history, statistics and a latency heatmap
-- **Ping, TCP port and website checks**
-- **Alerts your way:** popup, sound, e-mail, Telegram, Teams/Slack/Discord webhooks and phone push (ntfy), each with its own "down for X minutes" delay, repeats and back-up messages
-- **Uptime %, outage ranking and a public status page** (names only, never IPs)
-- **Team ready:** web UI on your LAN, admin/viewer accounts, HTTPS, daily e-mail report
-- **Runs anywhere:** one Windows exe with a tray icon, or Docker on Linux / NAS
-- **Verifiable downloads:** built by GitHub Actions with checksums and build attestations
+### Highlights
+- **Alert rules that match how your team works:** "tell the NOC on Telegram if any branch is down for 5 minutes, e-mail the manager after 30, push to my phone every 10 minutes until it's back". Per host, per group or everything, with repeats and back-up messages. E-mail, Telegram, Teams, Slack, Discord and phone push (ntfy).
+- **Latency heatmap:** every hour of the last 7 or 30 days on one grid, so "it's always slow at 9 am" or "it drops every night" jumps out.
+- **Outage ranking and uptime %:** which links dropped the most packets, how many outages, the longest one, and uptime per host and per group for 24 h, 7 or 30 days.
+- **Public status page:** a read-only page you can share with users or management. It shows names only, never IP addresses.
+- **More than ping:** also checks TCP ports and websites (HTTP/HTTPS status and response time).
+- **One exe, or Docker:** runs from a single Windows exe with a tray icon, or as a container on Linux or a NAS. Your data stays on your machine.
+- **Built in the open:** every release is built by GitHub Actions from this code, with checksums and a signed build attestation you can verify.
+
+### Also included
+Live dashboard with groups, response time, packet loss and history · ping log and statistics charts · popup and sound alarms · daily e-mail report · IP range scanner · CSV import and export · search · right-click continuous ping in a terminal · team accounts (admin and viewer) with HTTPS · dark mode · works on a phone.
 
 Same job as Ping Assist Pro, free and open source (MIT License). If Blitzkrieg helps your team, a star helps others find it.
 
