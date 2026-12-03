@@ -65,6 +65,9 @@ Settings > Network and safety > Public status page (admin, off by default). When
 ## Webhook alerts
 Alerts > Webhooks: one http(s) URL per line (up to 10). Every alert that goes to Telegram (hosts with Telegram ticked, and the daily report) is also posted to each URL, saved first and retried like the other channels. Slack (hooks.slack.com), Discord and Microsoft Teams / Power Automate URLs get their own format; any other URL receives JSON `{text, host, kind, ts, app}`. Send test posts to all of them. Only admins can see the URLs, since anyone holding one can post to the channel.
 
+## Alert rules
+Alerts > Alert rules (admin only). The E-mail and Telegram ticks on a host still alert at once; rules add delayed or targeted alerts. Each rule picks the hosts (all, one group, one host), the channel (e-mail, Telegram, webhooks, or phone push through ntfy), who gets it (e-mail addresses, a Telegram chat id, or an ntfy topic URL such as https://ntfy.sh/my-topic; empty e-mail or chat id means the global one), how long the host must be down first (0, 1, 2, 3, 4, 5, 10, 15, 20, 30, 45, 60, 120 or any 0-1440 minutes), whether to repeat every 5, 10, 15, 30 or 60 minutes while still down, and whether to say when it is back up (only if that rule's down alert went out). Messages say how long the host has been down. Rules are checked about every 15 seconds, what was sent is kept in the database so a restart never repeats or skips an alert, and delivery uses the same saved, retried outbox as the other channels. Send test checks a rule's channel. For phones, install the free ntfy app, subscribe to a topic with a hard-to-guess name and put its URL in the rule; DOWN alerts use high priority.
+
 ## Telegram alerts
 1. In Telegram, talk to @BotFather, send /newbot, copy the token.
 2. Open a chat with your new bot (or add it to a group) and send it any message.

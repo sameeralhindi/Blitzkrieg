@@ -201,6 +201,18 @@ body.tree-open .tree{visibility:visible;transform:none}
   <p class="sub" style="margin:8px 0 0" id="up_tip"></p>
   <p class="sub" style="margin:4px 0 0">Safety: an update from another PC is installed only if it is signed with the same update key. Type the same key here and on the PC it comes from. Without a key nothing is installed automatically.</p></fieldset>
 </div><div class="foot"><button class="btn" onclick="closeDlg('d_upd')">Close</button></div></div></div>
+<div class="scrim" id="d_rule"><div class="dlg" style="min-width:420px"><div class="ttl">Alert rule</div><div class="body">
+ <div class="form" style="grid-template-columns:max-content 1fr">
+  <label>Name</label><input id="r_name" placeholder="optional">
+  <label>Hosts</label><span class="row"><select id="r_scope" onchange="ruleForm()"><option value="all">All hosts</option><option value="group">One group</option><option value="host">One host</option></select><select id="r_sv"></select></span>
+  <label>How</label><select id="r_ch" onchange="ruleForm()"><option value="mail">E-mail</option><option value="tg">Telegram</option><option value="wh">Webhooks</option><option value="push">Phone push (ntfy)</option></select>
+  <label id="r_tl">To</label><input class="mono" id="r_target">
+  <label>Notify when down for at least</label><span class="row"><select id="r_delay" onchange="ruleForm()"></select><input id="r_dc" type="number" min="0" max="1440" style="width:80px"><span class="c-mute">min</span></span>
+  <label>Repeat while still down every</label><select id="r_repeat"></select>
+  <label></label><label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="r_up" style="width:auto">Notify when back up</label>
+  <label></label><label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="r_en" style="width:auto">Enabled</label>
+ </div><div id="r_msg" style="margin-top:8px;min-height:16px"></div>
+</div><div class="foot"><button class="btn pri" onclick="saveRule()">Save</button><button class="btn" onclick="closeDlg('d_rule')">Cancel</button></div></div></div>
 <div class="scrim" id="d_set"><div class="dlg"><div class="ttl" id="s_ttl">Settings</div><div class="body">
  <fieldset id="fs_mail"><legend>E-mail (SMTP)</legend><div class="form">
   <label>Server</label><input class="mono" id="s_smtp_host"><label>Port</label><input class="mono" id="s_smtp_port">
@@ -215,6 +227,11 @@ body.tree-open .tree{visibility:visible;transform:none}
   <label>URLs</label><textarea class="mono" id="s_webhooks" rows="3" style="grid-column:span 3;width:100%;box-sizing:border-box;color:var(--fg);background:var(--pane);border:1px solid var(--inb);border-radius:3px;padding:4px" placeholder="https://hooks.slack.com/services/...&#10;one URL per line, up to 10"></textarea>
   <span class="c-mute" style="grid-column:span 3">Gets the same alerts and daily report as Telegram. Slack, Discord and Teams URLs are recognised; any other URL receives JSON {text, host, kind, ts, app}. Only admins can see these URLs.</span><button class="btn" id="b_testwh" onclick="saveSettings(false).then(r=>r.error?0:post('/api/testwebhook',{})).then(r=>r&&alert(r.ok?'Test sent to every webhook.':'Webhook failed:\n'+r.error))">Send test</button>
  </div></fieldset>
+ <fieldset id="fs_rules" class="adm"><legend>Alert rules</legend>
+  <p class="sub" style="margin:0 0 6px">The E-mail and Telegram ticks on each host send at once, exactly as before. Rules add delayed or targeted alerts: choose which hosts, how (e-mail, Telegram, webhooks, phone push), who, and after how long a host has been down. Phone push uses the free ntfy app: install it, subscribe to a topic, and give the topic URL here.</p>
+  <table id="rules"><thead><tr><th>Name</th><th>Hosts</th><th>How</th><th>To</th><th>After</th><th>Repeat</th><th>Back up</th><th>On</th><th></th></tr></thead><tbody></tbody></table>
+  <div class="row" style="margin-top:6px"><button class="btn" onclick="editRule()">Add rule</button></div>
+ </fieldset>
  <fieldset id="fs_net"><legend>Network and safety</legend><div class="form">
   <label>Who can open Blitzkrieg</label><select id="s_listen"><option value="network">Everyone on the network (coworkers)</option><option value="local">Only this PC</option></select>
   <label>Network check address</label><input class="mono" id="s_canary" placeholder="auto: this PC's gateway">
@@ -456,7 +473,22 @@ function uploadUpdate(){const f=$('#up_file').files[0];if(!f)return showMsg('up_
  x.onerror=()=>{$('#up_btn').disabled=false;showMsg('up_msg','Upload failed.')};x.send(f)}
 function openImport(){if(me.role==='viewer')return;$('#imp_text').value='';$('#imp_msg').textContent='';$('#imp_file').value='';$('#d_imp').classList.add('on');$('#imp_text').focus()}
 async function runImport(){const t=$('#imp_text').value.trim();if(!t)return;$('#imp_msg').textContent='importing…';const r=await post('/api/import',{csv:t});if(r.error)return $('#imp_msg').textContent=r.error;$('#imp_msg').textContent=`${r.added} added, ${r.skipped} already monitored${r.bad.length?', bad rows: '+r.bad.join(', '):''}`;load();if(r.added&&!r.bad.length)setTimeout(()=>closeDlg('d_imp'),1200)}
-async function openSettings(sec){const s=await get('/api/settings');S.forEach(k=>$('#s_'+k).value=s[k]);const mail=sec==='mail',all=!sec;$('#fs_mail').style.display=$('#fs_tg').style.display=$('#fs_wh').style.display=mail||all?'':'none';$('#fs_rep').style.display=$('#fs_net').style.display=$('#fs_st').style.display=!mail||all?'':'none';$('#st_url').href=$('#st_url').textContent=location.origin+'/status';$('#b_testmail').style.display=$('#b_testtg').style.display=mail||all?'':'none';$('#s_ttl').textContent=mail?'Alerts: e-mail, Telegram, webhooks':'Settings';$('#d_set').classList.add('on');if(mail)$('#s_smtp_host').focus()}
+let rules=[],ruleId=null;const CH={mail:'E-mail',tg:'Telegram',wh:'Webhooks',push:'Phone push'},DLY=[0,1,2,3,4,5,10,15,20,30,45,60,120],RPT=[0,5,10,15,30,60];
+async function loadRules(){rules=await get('/api/rules');if(!Array.isArray(rules))return rules=[];
+ $('#rules tbody').innerHTML=rules.length?rules.map((r,i)=>`<tr><td class="t">${esc(r.name)}</td><td class="t">${r.scope==='all'?'All':r.scope==='group'?'Group '+esc(r.scope_val):'Host '+esc(r.host||r.scope_val)}</td><td class="t">${CH[r.channel]}</td><td class="t">${r.channel==='wh'?'global URLs':esc(r.target)||'global'}</td><td class="t">${r.delay?r.delay+' min':'at once'}</td><td class="t">${r.repeat?r.repeat+' min':'no'}</td><td class="t">${r.notify_up?'yes':'no'}</td><td class="t">${r.enabled?'yes':'no'}</td><td class="t"><button class="btn" data-i="${i}" onclick="editRule(rules[this.dataset.i])">Edit</button><button class="btn" data-i="${i}" onclick="testRule(rules[this.dataset.i].id)">Send test</button><button class="btn" data-i="${i}" onclick="delRule(rules[this.dataset.i].id)">Delete</button></td></tr>`).join(''):'<tr><td colspan="9" class="c-mute">No rules yet.</td></tr>'}
+function ruleForm(){const sc=$('#r_scope').value,ch=$('#r_ch').value;$('#r_sv').style.display=sc==='all'?'none':'';
+ if($('#r_sv').dataset.sc!==sc){$('#r_sv').dataset.sc=sc;$('#r_sv').innerHTML=sc==='group'?groups().map(g=>`<option value="${esc(g)}">${esc(g)}</option>`).join(''):hosts.map(h=>`<option value="${h.id}">${esc(h.name||h.address)}</option>`).join('')}
+ $('#r_target').style.display=$('#r_tl').style.display=ch==='wh'?'none':'';$('#r_tl').textContent=ch==='mail'?'To (empty = the Alerts e-mail address)':ch==='tg'?'Chat id (empty = the Alerts chat id)':'ntfy topic URL';
+ $('#r_target').placeholder=ch==='push'?'https://ntfy.sh/my-topic':ch==='mail'?'a@x.com, b@x.com':'-100123456';$('#r_dc').style.display=$('#r_delay').value==='c'?'':'none'}
+function editRule(r){r=r||{enabled:1,scope:'all',channel:'mail',target:'',delay:5,repeat:0,notify_up:1,name:''};ruleId=r.id||null;
+ $('#r_delay').innerHTML=DLY.map(d=>`<option value="${d}">${d?d+' min':'0 (immediately)'}</option>`).join('')+'<option value="c">Custom…</option>';$('#r_repeat').innerHTML=RPT.map(d=>`<option value="${d}">${d?d+' min':'no repeat'}</option>`).join('');
+ $('#r_name').value=r.name;$('#r_scope').value=r.scope;$('#r_sv').dataset.sc='';$('#r_ch').value=r.channel;ruleForm();$('#r_sv').value=r.scope_val||$('#r_sv').value;$('#r_target').value=r.target;
+ $('#r_delay').value=DLY.includes(r.delay)?r.delay:'c';$('#r_dc').value=r.delay;$('#r_repeat').value=r.repeat;$('#r_up').checked=!!r.notify_up;$('#r_en').checked=!!r.enabled;ruleForm();showMsg('r_msg','');$('#d_rule').classList.add('on')}
+async function saveRule(){const d=$('#r_delay').value;const r=await post('/api/rules',{id:ruleId,name:$('#r_name').value,scope:$('#r_scope').value,scope_val:$('#r_sv').value,channel:$('#r_ch').value,target:$('#r_target').value,
+ delay:d==='c'?$('#r_dc').value:d,repeat:$('#r_repeat').value,notify_up:$('#r_up').checked,enabled:$('#r_en').checked});if(r.error)return showMsg('r_msg',r.error);closeDlg('d_rule');loadRules()}
+async function testRule(id){const r=await post('/api/rules/test',{id});alert(r.error&&r.ok===undefined?r.error:r.ok?'Test sent.':'Test failed:\n'+r.error)}
+async function delRule(id){if(confirm('Delete this alert rule?')){await post('/api/rules/delete',{id});loadRules()}}
+async function openSettings(sec){const s=await get('/api/settings');S.forEach(k=>$('#s_'+k).value=s[k]);const mail=sec==='mail',all=!sec;$('#fs_mail').style.display=$('#fs_tg').style.display=$('#fs_wh').style.display=mail||all?'':'none';$('#fs_rep').style.display=$('#fs_net').style.display=$('#fs_st').style.display=!mail||all?'':'none';$('#st_url').href=$('#st_url').textContent=location.origin+'/status';$('#b_testmail').style.display=$('#b_testtg').style.display=mail||all?'':'none';$('#s_ttl').textContent=mail?'Alerts: e-mail, Telegram, webhooks, rules':'Settings';$('#fs_rules').style.display=mail&&me.role==='admin'?'':'none';if(mail&&me.role==='admin')loadRules();$('#d_set').classList.add('on');if(mail)$('#s_smtp_host').focus()}
 async function saveSettings(close=true){const b={};S.forEach(k=>b[k]=$('#s_'+k).value);const r=await post('/api/settings',b);if(r.error&&r.error!=='viewer account: no permission to change anything')alert(r.error);else if(close&&!r.error)closeDlg('d_set');return r}
 let AC;function beep(){try{AC=AC||new AudioContext();AC.resume();const o=AC.createOscillator(),g=AC.createGain();o.connect(g);g.connect(AC.destination);o.frequency.value=880;g.gain.value=.15;o.start();o.stop(AC.currentTime+.3);o.onended=()=>AC.suspend();setTimeout(()=>AC.suspend(),450);if(navigator.mediaSession){navigator.mediaSession.metadata=null;navigator.mediaSession.playbackState='none'}}catch(e){}}
 document.querySelectorAll('.scrim').forEach(s=>s.addEventListener('mousedown',e=>{if(e.target===s)closeDlg(s.id)}));

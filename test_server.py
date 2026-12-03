@@ -233,6 +233,94 @@ assert api("/api/state?since=0")["outbox"] >= 1
 server.deliver_once()
 assert len(whgot) == 1                                                   # the delivered one is not sent again
 api("/api/settings", dict(webhooks=""))
+# ---------- alert rules: delay, scope, repeat, back-up, restart safety, validation, ntfy ----------
+ntfy_got = []
+class NT(_hs.BaseHTTPRequestHandler):
+    def do_POST(self):
+        ntfy_got.append((self.path, dict(self.headers), self.rfile.read(int(self.headers["Content-Length"])).decode()))
+        self.send_response(200); self.send_header("Content-Length", "0"); self.end_headers()
+    def log_message(self, *a): pass
+ntsrv = _hs.ThreadingHTTPServer(("127.0.0.1", 0), NT)
+threading.Thread(target=ntsrv.serve_forever, daemon=True).start()
+topic = f"http://127.0.0.1:{ntsrv.server_address[1]}/my-topic"
+with _sq.connect(server.DB) as cx:                                       # disabled hosts: the monitor never touches their alarms
+    for i, (n, a, g) in enumerate((("rA", "10.99.0.1", "Jeddah"), ("rB", "10.99.0.2", "Riyadh"))):
+        cx.execute("INSERT INTO hosts(id,name,address,grp,enabled) VALUES(?,?,?,?,0)", (900 + i, n, a, g))
+def rq(sql, *a):
+    with _sq.connect(server.DB) as cx:
+        return cx.execute(sql, a).fetchall()
+def rbox(kind=None):
+    return rq("SELECT kind,host,msg,mail,tg,push,tgt FROM outbox WHERE host IN ('rA','rB') AND kind IN ('DOWN','UP') ORDER BY id")
+T0 = time.time() - 3600
+rq("INSERT INTO alarms(id,host_id,started) VALUES(9001,900,?)", T0)
+rq("INSERT INTO alarms(id,host_id,started) VALUES(9002,901,?)", T0)
+rq("DELETE FROM outbox")
+R = dict(scope="all", channel="push", target=topic, delay=10, repeat=0, notify_up=1)
+rid = api("/api/rules", R)["id"]
+server.rules_tick(T0 + 300)
+assert not rbox()                                                        # 5 min down, delay 10: nothing yet
+server.rules_tick(T0 + 601)
+assert [(x[0], x[1], x[2]) for x in rbox()] == [("DOWN", "rA", "rA (10.99.0.1) has been DOWN for 10 min"), ("DOWN", "rB", "rB (10.99.0.2) has been DOWN for 10 min")], rbox()
+server.rules_tick(T0 + 2000)
+assert len(rbox()) == 2                                                  # no repeat: once only
+# restart: same DB, engine run again, nothing re-sent
+server.rules_tick(T0 + 2100)
+assert len(rbox()) == 2
+# repeat + scope (one group) + one host
+rq("DELETE FROM outbox"); rq("DELETE FROM alert_sent")
+api("/api/rules", dict(R, id=rid, scope="group", scope_val="Jeddah", delay=0, repeat=5))
+r2 = api("/api/rules", dict(R, scope="host", scope_val="901", delay=2, name="only B"))["id"]
+server.rules_tick(T0 + 30)
+assert [x[1] for x in rbox()] == ["rA"] and rbox()[0][2] == "rA (10.99.0.1) is DOWN", rbox()      # group rule fires at once, host rule waits 2 min
+server.rules_tick(T0 + 130)
+assert [x[1] for x in rbox()] == ["rA", "rB"]
+server.rules_tick(T0 + 200)
+assert len(rbox()) == 2                                                  # repeat is 5 min
+server.rules_tick(T0 + 30 + 300)
+assert [x[1] for x in rbox()] == ["rA", "rB", "rA"] and "5 min" in rbox()[2][2], rbox()
+# back up: only rules that sent a down alert; a rule that never fired stays quiet
+rq("DELETE FROM outbox")
+r3 = api("/api/rules", dict(R, delay=1440, name="never"))["id"]
+rq("UPDATE alarms SET cleared=? WHERE id=9001", T0 + 720)
+rq("UPDATE alarms SET cleared=? WHERE id=9002", T0 + 721)
+server.rules_tick(T0 + 730)
+assert [(x[0], x[1], x[2]) for x in rbox()] == [("UP", "rA", "rA (10.99.0.1) is back UP after 12 min"), ("UP", "rB", "rB (10.99.0.2) is back UP after 12 min")], rbox()
+server.rules_tick(T0 + 800)
+assert len(rbox()) == 2 and not rq("SELECT 1 FROM alert_sent")           # no second UP
+# an alarm that cleared before the delay: no down, no up
+rq("DELETE FROM outbox")
+rq("INSERT INTO alarms(id,host_id,started,cleared) VALUES(9003,900,?,?)", T0, T0 + 60)
+server.rules_tick(T0 + 4000)
+assert not rbox()
+# delivery: ntfy gets plain text, Title, high priority for DOWN
+rq("DELETE FROM outbox"); rq("DELETE FROM alert_sent"); rq("UPDATE alarms SET cleared=NULL WHERE id=9001")
+api("/api/rules", dict(R, id=r2, enabled=0)); api("/api/rules/delete", dict(id=r3)); api("/api/rules", dict(R, id=rid, scope="host", scope_val="900", delay=0))
+server.rules_tick(T0 + 61)
+server.deliver_once()
+assert len(ntfy_got) == 1 and ntfy_got[0][0] == "/my-topic" and ntfy_got[0][1]["Priority"] == "high" and ntfy_got[0][1]["Title"] == "Blitzkrieg DOWN", ntfy_got
+assert ntfy_got[0][1]["Content-Type"].startswith("text/plain") and "rA (10.99.0.1) has been DOWN for 1 min" in ntfy_got[0][2], ntfy_got
+t = api("/api/rules/test", dict(id=rid))
+assert t["ok"] is True and ntfy_got[-1][1]["Title"] == "Blitzkrieg TEST" and ntfy_got[-1][1]["Priority"] == "default"
+# e-mail / Telegram rules queue the recipient on the row (empty = global)
+rm = api("/api/rules", dict(R, channel="mail", target="a@x.com; b@y.org", delay=0, scope="all"))["id"]
+rt = api("/api/rules", dict(R, channel="tg", target="-100123", delay=0, scope="all"))["id"]
+rq("DELETE FROM outbox"); rq("DELETE FROM alert_sent")
+server.rules_tick(T0 + 61)
+assert ("DOWN", "rA", "rA (10.99.0.1) has been DOWN for 1 min", 1, 0, 0, "a@x.com, b@y.org") in rbox() and ("DOWN", "rA", "rA (10.99.0.1) has been DOWN for 1 min", 0, 1, 0, "-100123") in rbox(), rbox()
+# validation
+for bad in (dict(R, scope="planet"), dict(R, scope="host", scope_val="12345"), dict(R, scope="group", scope_val=""), dict(R, channel="sms"),
+            dict(R, target="ftp://x.example/t"), dict(R, target="not a url"), dict(R, target="https://ntfy.sh"), dict(R, delay=1441), dict(R, delay=-1), dict(R, delay="x"),
+            dict(R, repeat=7), dict(R, channel="mail", target="nope"), dict(R, channel="mail", target="a@x.com\nBcc: z@x.com"), dict(R, channel="tg", target="abc; rm -rf")):
+    try:
+        api("/api/rules", bad); raise SystemExit(f"bad rule accepted: {bad}")
+    except urllib.error.HTTPError as e:
+        assert e.code == 400, (bad, e.code)
+assert api("/api/rules", dict(R, delay=37, channel="wh", target="ignored"))["ok"]                   # custom delay; webhook rules use the global URLs
+assert [x for x in api("/api/rules") if x["channel"] == "wh"][0]["target"] == ""
+for x in api("/api/rules"):
+    api("/api/rules/delete", dict(id=x["id"]))
+assert api("/api/rules") == []
+rq("DELETE FROM alarms WHERE id IN (9001,9002,9003)"); rq("DELETE FROM hosts WHERE id IN (900,901)"); rq("DELETE FROM outbox"); rq("DELETE FROM alert_sent")
 # disabling a host that is down closes its alarm instead of leaving it open forever
 dead2 = [h for h in api("/api/hosts") if h["name"] == "dead2"][0]
 api("/api/hosts", dict(dead2, enabled=0))
@@ -419,6 +507,11 @@ assert json.loads(call("/api/settings", cookie=admin).read())["webhooks"].endswi
 assert json.loads(call("/api/settings", cookie=viewer2).read())["webhooks"] == ""                      # viewers never see the URLs
 call("/api/settings", dict(webhooks="https://x.example/y"), cookie=viewer2, expect=403)
 call("/api/testwebhook", {}, cookie=viewer2, expect=403)
+call("/api/rules", cookie=viewer2, expect=403)                                                          # viewers never see rules or recipients
+call("/api/rules", dict(scope="all", channel="push", target="https://ntfy.sh/x", delay=0, repeat=0), cookie=viewer2, expect=403)
+call("/api/rules/test", dict(id=1), cookie=viewer2, expect=403)
+call("/api/rules/delete", dict(id=1), cookie=viewer2, expect=403)
+assert json.loads(call("/api/rules", cookie=admin).read()) == []
 call("/api/settings", dict(webhooks=""), cookie=admin)
 call("/api/scan?range=127.0.0.1-1", cookie=viewer2, expect=403)                                      # scan is admin only
 req = urllib.request.Request(base + "/api/settings", data=b'{"tg_chat":"x"}', headers={"Content-Type": "text/plain", "Cookie": admin})

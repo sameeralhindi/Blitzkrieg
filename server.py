@@ -63,6 +63,10 @@ def init():
         CREATE TABLE IF NOT EXISTS outbox(id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL, kind TEXT, host TEXT, msg TEXT,
           mail INTEGER, tg INTEGER, mail_done INTEGER DEFAULT 0, tg_done INTEGER DEFAULT 0,
           mail_tries INTEGER DEFAULT 0, tg_tries INTEGER DEFAULT 0, mail_next REAL DEFAULT 0, tg_next REAL DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS alert_rules(id INTEGER PRIMARY KEY AUTOINCREMENT, enabled INTEGER DEFAULT 1, name TEXT DEFAULT '',
+          scope TEXT DEFAULT 'all', scope_val TEXT DEFAULT '', channel TEXT, target TEXT DEFAULT '', delay INTEGER DEFAULT 0,
+          repeat INTEGER DEFAULT 0, notify_up INTEGER DEFAULT 1);
+        CREATE TABLE IF NOT EXISTS alert_sent(alarm_id INTEGER, rule_id INTEGER, last REAL, PRIMARY KEY(alarm_id, rule_id));
         CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL, kind TEXT, host_id INTEGER,
           name TEXT, given INTEGER, found_src TEXT, address TEXT, ip TEXT, grp TEXT, detail TEXT, duration REAL);
         CREATE INDEX IF NOT EXISTS history_ts ON history(ts);
@@ -86,7 +90,9 @@ def init():
                 c.execute(f"ALTER TABLE hosts ADD COLUMN {col} {typ}")
         have_ob = {r[1] for r in c.execute("PRAGMA table_info(outbox)")}
         for col, typ in (("wh", "INTEGER DEFAULT 0"), ("wh_done", "INTEGER DEFAULT 0"), ("wh_tries", "INTEGER DEFAULT 0"),
-                         ("wh_next", "REAL DEFAULT 0"), ("wh_url", "TEXT")):      # webhook rows: one per URL, so each URL retries on its own
+                         ("wh_next", "REAL DEFAULT 0"), ("wh_url", "TEXT"),
+                         ("push", "INTEGER DEFAULT 0"), ("push_done", "INTEGER DEFAULT 0"), ("push_tries", "INTEGER DEFAULT 0"),
+                         ("push_next", "REAL DEFAULT 0"), ("tgt", "TEXT")):      # webhook rows: one per URL, so each URL retries on its own
             if col not in have_ob:
                 c.execute(f"ALTER TABLE outbox ADD COLUMN {col} {typ}")
         if not c.execute("SELECT 1 FROM history LIMIT 1").fetchone():      # first start with a history: rebuild it from the alarm log
@@ -765,6 +771,58 @@ def parse_webhooks(text):
     return urls, ""
 
 
+RULE_DELAYS = (0, 1, 2, 3, 4, 5, 10, 15, 20, 30, 45, 60, 120)
+RULE_REPEATS = (0, 5, 10, 15, 30, 60)
+_mail_re = re.compile(r"^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$")
+
+
+def clean_rule(b, c):
+    """Validate an alert rule from the admin form -> (row dict, error)."""
+    def num(k, lo, hi):
+        v = b.get(k, 0)
+        return int(v) if isinstance(v, (int, str)) and not isinstance(v, bool) and str(v).strip().isdigit() and lo <= int(v) <= hi else None
+    r = dict(enabled=int(bool(b.get("enabled", 1))), name=str(b.get("name") or "").strip()[:80], scope=b.get("scope"), scope_val="",
+             channel=b.get("channel"), target=str(b.get("target") or "").strip(), notify_up=int(bool(b.get("notify_up", 1))))
+    if r["scope"] not in ("all", "group", "host"):
+        return None, "Scope must be all hosts, a group or one host"
+    sv = str(b.get("scope_val") or "").strip()
+    if r["scope"] == "group":
+        if not sv or len(sv) > 100:
+            return None, "Pick a group"
+        r["scope_val"] = sv
+    elif r["scope"] == "host":
+        if not sv.isdigit() or not c.execute("SELECT 1 FROM hosts WHERE id=?", (int(sv),)).fetchone():
+            return None, "Pick a host"
+        r["scope_val"] = sv
+    if r["channel"] not in ("mail", "tg", "wh", "push"):
+        return None, "Channel must be e-mail, Telegram, webhooks or phone push"
+    t = r["target"]
+    if r["channel"] == "mail":
+        adr = [x for x in re.split(r"[,;\s]+", t) if x]
+        if len(adr) > 10 or not all(_mail_re.match(x) and len(x) <= 200 for x in adr):
+            return None, "Recipients must be e-mail addresses separated by commas (at most 10)"
+        r["target"] = ", ".join(adr)
+    elif r["channel"] == "tg":
+        if t and not re.match(r"^(-?\d{1,20}|@[A-Za-z]\w{3,31})$", t):
+            return None, "Telegram chat id is a number like -100123456 (or @channelname)"
+    elif r["channel"] == "push":
+        try:
+            p = urlparse(t)
+            host = p.hostname
+        except ValueError:
+            host = None
+        if not host or p.scheme not in ("http", "https") or re.search(r"\s", t) or len(t) > 500 or not p.path.strip("/"):
+            return None, "Phone push needs the ntfy topic URL, like https://ntfy.sh/my-topic"
+    else:
+        r["target"] = ""
+    r["delay"], r["repeat"] = num("delay", 0, 1440), num("repeat", 0, 60)
+    if r["delay"] is None:
+        return None, "Delay must be 0 to 1440 minutes"
+    if r["repeat"] not in RULE_REPEATS:
+        return None, "Repeat must be none, 5, 10, 15, 30 or 60 minutes"
+    return r, ""
+
+
 def webhook_urls():
     return parse_webhooks(setting("webhooks"))[0]
 
@@ -805,9 +863,26 @@ def send_webhook(url, text, host="Blitzkrieg", kind="INFO", ts=None):
     return f"{name}: {err}"
 
 
-def send_telegram(text):
+def send_push(url, title, text, high=False):
+    """ntfy: POST the plain text to the topic URL. Returns "" when delivered, else the error. Never includes the URL (the topic is the secret)."""
+    name = urlparse(url).hostname or "?"
+    try:
+        req = urllib.request.Request(url, data=text.encode()[:4000], headers={"Title": title.encode("ascii", "replace").decode(), "Priority": "high" if high else "default",
+                                     "Content-Type": "text/plain; charset=utf-8", "User-Agent": "Blitzkrieg-push/1.0"})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            r.read(1024)
+        return ""
+    except urllib.error.HTTPError as e:
+        err = f"HTTP {e.code}"
+    except Exception as e:
+        err = str(getattr(e, "reason", "") or type(e).__name__)
+    print("push failed:", name, err)
+    return f"{name}: {err}"
+
+
+def send_telegram(text, chat=None):
     global last_tg_error, _tg_retry_after
-    tok, chat = setting("tg_token"), setting("tg_chat")
+    tok, chat = setting("tg_token"), chat or setting("tg_chat")
     if not tok or not chat:
         last_tg_error = "Telegram bot token or chat id not set"
         return False
@@ -832,9 +907,9 @@ def send_telegram(text):
         return False
 
 
-def send_mail(subject, body):
+def send_mail(subject, body, to=None):
     global last_mail_error
-    h, to = setting("smtp_host"), setting("mail_to")
+    h, to = setting("smtp_host"), to or setting("mail_to")
     if not h or not to:
         last_mail_error = "SMTP server or recipient not set"
         return False
@@ -869,14 +944,15 @@ def deliver_once():
     """Send everything that is due, oldest first. One message per channel per pass (a digest when many changed together)."""
     now = time.time()
     with db() as c:
-        c.execute("DELETE FROM outbox WHERE (mail=0 OR mail_done=1) AND (tg=0 OR tg_done=1) AND (wh=0 OR wh_done=1)")
+        c.execute("DELETE FROM outbox WHERE (mail=0 OR mail_done=1) AND (tg=0 OR tg_done=1) AND (wh=0 OR wh_done=1) AND (push=0 OR push_done=1)")
         for r in c.execute("SELECT id,kind,host FROM outbox WHERE ts<?", (now - OUTBOX_MAX_AGE,)).fetchall():
             c.execute("DELETE FROM outbox WHERE id=?", (r["id"],))
             c.execute("INSERT INTO log VALUES(?,?)", (now, f"Alert dropped after 24 h of failed delivery: {r['kind']} {r['host']}"))
         rows = c.execute("SELECT * FROM outbox ORDER BY id").fetchall()
-    label = dict(mail="e-mail", tg="Telegram", wh="Webhook")
-    for ch, url in [("mail", None), ("tg", None)] + [("wh", u) for u in sorted({r["wh_url"] for r in rows if r["wh"]})]:
-        due = [r for r in rows if r[ch] and not r[ch + "_done"] and r[ch + "_next"] <= now and (ch != "wh" or r["wh_url"] == url)]
+    label = dict(mail="e-mail", tg="Telegram", wh="Webhook", push="Phone push")
+    tk = lambda r, ch: (r["wh_url"] if ch == "wh" else r["tgt"]) or ""      # who this row goes to: webhook URL, rule recipient / chat / push URL, "" = the global one
+    for ch, url in sorted({(ch, tk(r, ch)) for r in rows for ch in label if r[ch]}):
+        due = [r for r in rows if r[ch] and not r[ch + "_done"] and r[ch + "_next"] <= now and tk(r, ch) == url]
         if not due:
             continue
         batch = [r for r in due if r["kind"] not in ("REPORT",)][:100] or due[:1]
@@ -890,17 +966,20 @@ def deliver_once():
         else:
             subject = f"[Blitzkrieg] {nd} DOWN / {nu} UP" if nd + nu == len(batch) else f"[Blitzkrieg] {len(batch)} alerts"
             body = "\n".join(f"{stamp(r)}  {r['kind']:5} {r['host']}: {r['msg']}" for r in batch)
-        if ch != "mail":
+        if ch == "push":
+            err = send_push(url, f"Blitzkrieg {batch[0]['kind']}" if len(batch) == 1 else "Blitzkrieg alerts", body, nd > 0)
+            ok = not err
+        elif ch != "mail":
             icon = {"DOWN": "🔴", "UP": "🟢", "REPORT": "📋"}.get(batch[0]["kind"], "⚠️") if len(batch) == 1 else ("🔴" if nd else "🟢")
             if ch == "tg":
-                ok = send_telegram(f"{icon} {subject[13:]}\n{body}")
+                ok = send_telegram(f"{icon} {subject[13:]}\n{body}", url or None)
                 err = last_tg_error
             else:
                 err = send_webhook(url, f"{icon} {subject[13:]}\n{body}", batch[0]["host"] if len(batch) == 1 else f"{len(batch)} hosts",
                                    batch[0]["kind"] if len(batch) == 1 else "DIGEST", batch[0]["ts"])
                 ok = not err
         else:
-            ok = send_mail(subject, body)
+            ok = send_mail(subject, body, url or None)
             err = last_mail_error
         with db() as c:
             for r in batch:
@@ -916,9 +995,55 @@ def deliver_once():
             logev(f"Alert delivery recovered ({label[ch]}): {len(batch)} queued alert(s) sent")
 
 
+def rule_hit(r, h):
+    return r["scope"] == "all" or (r["scope"] == "group" and h["grp"] == r["scope_val"]) or (r["scope"] == "host" and str(h["id"]) == r["scope_val"])
+
+
+def rule_queue(c, r, kind, host, msg):
+    now = time.time()
+    if r["channel"] == "wh":
+        return queue_webhooks(c, kind, host, msg)
+    c.execute("INSERT INTO outbox(ts,kind,host,msg,mail,tg,push,tgt) VALUES(?,?,?,?,?,?,?,?)",
+              (now, kind, host, msg, r["channel"] == "mail", r["channel"] == "tg", r["channel"] == "push", r["target"]))
+
+
+def mins(sec):
+    return f"{int(sec // 60)} min" if sec >= 60 else f"{int(sec)} s"
+
+
+def rules_tick(now=None):
+    """Delayed / repeated / targeted alerts. alert_sent (alarm, rule) is the memory, so a restart never re-sends or skips."""
+    now = now or time.time()
+    with db() as c:
+        rules = {r["id"]: r for r in c.execute("SELECT * FROM alert_rules WHERE enabled=1")}
+        c.execute("DELETE FROM alert_sent WHERE alarm_id NOT IN (SELECT id FROM alarms) OR rule_id NOT IN (SELECT id FROM alert_rules)")
+        if not rules:
+            return
+        sent = {(r["alarm_id"], r["rule_id"]): r["last"] for r in c.execute("SELECT * FROM alert_sent")}
+        for a in c.execute("SELECT a.id aid, a.started, a.cleared, h.* FROM alarms a JOIN hosts h ON h.id=a.host_id WHERE a.cleared IS NULL OR a.id IN (SELECT alarm_id FROM alert_sent)").fetchall():
+            name = disp(a) + (f" ({host_ip(a)})" if host_ip(a) not in ("", disp(a)) else "")
+            if a["cleared"] is not None:                     # back up: only to rules whose down alert went out for this alarm
+                for r in rules.values():
+                    if (a["aid"], r["id"]) in sent and r["notify_up"] and rule_hit(r, a):
+                        rule_queue(c, r, "UP", disp(a), f"{name} is back UP after {mins(a['cleared'] - a['started'])}")
+                c.execute("DELETE FROM alert_sent WHERE alarm_id=?", (a["aid"],))
+                continue
+            dur = now - a["started"]
+            for r in rules.values():
+                last = sent.get((a["aid"], r["id"]))
+                if not rule_hit(r, a) or dur < r["delay"] * 60 or (last is not None and (not r["repeat"] or now - last < r["repeat"] * 60)):
+                    continue
+                rule_queue(c, r, "DOWN", disp(a), f"{name} is DOWN" if dur < 60 else f"{name} has been DOWN for {mins(dur)}")
+                c.execute("INSERT OR REPLACE INTO alert_sent VALUES(?,?,?)", (a["aid"], r["id"], now))
+
+
 def sender():
+    n = 0
     while True:
         try:
+            n += 1
+            if n % 5 == 1:      # about every 15 s
+                rules_tick()
             deliver_once()
         except Exception as e:
             print("sender error:", e)
@@ -1474,7 +1599,7 @@ class H(BaseHTTPRequestHandler):
                                       paused=setting("paused") == "1", auth=auth_required(), user=user, role=role, version=VERSION,
                                       pending=pending, tick_age=time.monotonic() - health["last_tick"], monitor_error=health["error"],
                                       own_net_down=health["own_net_down"],
-                                      outbox=c.execute("SELECT COUNT(*) FROM outbox WHERE (mail=1 AND mail_done=0) OR (tg=1 AND tg_done=0) OR (wh=1 AND wh_done=0)").fetchone()[0]))
+                                      outbox=c.execute("SELECT COUNT(*) FROM outbox WHERE (mail=1 AND mail_done=0) OR (tg=1 AND tg_done=0) OR (wh=1 AND wh_done=0) OR (push=1 AND push_done=0)").fetchone()[0]))
             if u.path in ("/api/history", "/api/history.csv"):
                 since, until = span(q)
                 kind = q.get("kind", "alarms")
@@ -1575,6 +1700,11 @@ class H(BaseHTTPRequestHandler):
                 if not self.admin():
                     return
                 return self.send([dict(r) for r in c.execute("SELECT name,role,created FROM users ORDER BY name")])
+            if u.path == "/api/rules":
+                if not self.admin():
+                    return
+                return self.send([dict(r, host=(c.execute("SELECT COALESCE(NULLIF(name,''),address) FROM hosts WHERE id=?", (r["scope_val"],)).fetchone() or ("",))[0] if r["scope"] == "host" else "")
+                                  for r in c.execute("SELECT * FROM alert_rules ORDER BY id")])
             if u.path == "/api/log":
                 return self.send([list(r) for r in c.execute("SELECT ts,msg FROM log ORDER BY ts DESC LIMIT 500")])
             if u.path == "/api/heatmap":      # ?id=&days=7|30&tz=minutes west of UTC (JS getTimezoneOffset); cells [day, hour, sent, lost, avg rtt]
@@ -1957,6 +2087,44 @@ class H(BaseHTTPRequestHandler):
                 with ThreadPoolExecutor(len(urls)) as ex:
                     errs = [e for e in ex.map(lambda x: send_webhook(x, "✅ Blitzkrieg test: webhook alerts work.", "Blitzkrieg", "TEST"), urls) if e]
                 return self.send({"ok": not errs, "error": "\n".join(errs)})
+            if u.path in ("/api/rules", "/api/rules/test", "/api/rules/delete"):
+                rid = body.get("id")
+                if u.path == "/api/rules/delete":
+                    c.execute("DELETE FROM alert_rules WHERE id=?", (rid,))
+                    c.execute("DELETE FROM alert_sent WHERE rule_id=?", (rid,))
+                    c.execute("INSERT INTO log VALUES(?,?)", (time.time(), f"Alert rule deleted: id {rid} by {me}"))
+                    return self.send({"ok": True})
+                if u.path == "/api/rules/test":
+                    r = c.execute("SELECT * FROM alert_rules WHERE id=?", (rid,)).fetchone()
+                    if not r:
+                        return self.send({"error": "rule not found"}, 404)
+                    txt = "Blitzkrieg test: this alert rule works."
+                    if r["channel"] == "mail":
+                        ok = send_mail("[Blitzkrieg] test", txt, r["target"] or None)
+                        err = "" if ok else last_mail_error
+                    elif r["channel"] == "tg":
+                        ok = send_telegram("✅ " + txt, r["target"] or None)
+                        err = "" if ok else last_tg_error
+                    elif r["channel"] == "push":
+                        err = send_push(r["target"], "Blitzkrieg TEST", txt)
+                    else:
+                        urls = webhook_urls()
+                        err = "\n".join(e for e in (send_webhook(x, "✅ " + txt, "Blitzkrieg", "TEST") for x in urls) if e) if urls else "No webhook URLs set"
+                    return self.send({"ok": not err, "error": err})
+                if rid is not None and not c.execute("SELECT 1 FROM alert_rules WHERE id=?", (rid,)).fetchone():
+                    return self.send({"error": "rule not found"}, 404)
+                if rid is None and c.execute("SELECT COUNT(*) FROM alert_rules").fetchone()[0] >= 50:
+                    return self.send({"error": "At most 50 rules"}, 400)
+                r, err = clean_rule(body, c)
+                if err:
+                    return self.send({"error": err}, 400)
+                cols = list(r)
+                if rid is None:
+                    rid = c.execute(f"INSERT INTO alert_rules({','.join(cols)}) VALUES({','.join('?' * len(cols))})", [r[k] for k in cols]).lastrowid
+                else:
+                    c.execute(f"UPDATE alert_rules SET {','.join(k + '=?' for k in cols)} WHERE id=?", [r[k] for k in cols] + [rid])
+                c.execute("INSERT INTO log VALUES(?,?)", (time.time(), f"Alert rule saved: id {rid} {r['channel']} {r['scope']} after {r['delay']} min by {me}"))
+                return self.send({"ok": True, "id": rid})
             if u.path == "/api/testmail":
                 ok = send_mail("[Blitzkrieg] test", "Mail works.")
                 return self.send({"ok": ok, "error": "" if ok else last_mail_error})
